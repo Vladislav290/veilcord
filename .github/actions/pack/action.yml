@@ -1,0 +1,225 @@
+name: Pack the release files
+description: >-
+  Packs what is built in target/release, libpcl.so from target/android and the JavaScript
+  engine they were built with from target/js-engine: the installers, the
+  Windows zip and the command-line archives. Builds nothing itself. Needs PACKAGER_VERSION and GENERATE_RPM_VERSION in the environment.
+inputs:
+  os:
+    description: The runner's label, for the names of the artifact and the checksum list
+    required: true
+  formats:
+    description: cargo-packager's formats, separated by spaces
+    required: true
+  name:
+    description: The platform in the archive's name, e.g. linux-x86_64
+    required: true
+  macos-sign-p12:
+    description: The app's signing certificate and key for macOS, base64 (sign-macos.sh); empty signs ad hoc
+    default: ""
+  macos-sign-password:
+    description: The password of macos-sign-p12
+    default: ""
+runs:
+  using: composite
+  steps:
+    # A missing libpcl.so would only leave the window without its Android page, so it is checked
+    # here, and every package is compared with it below. 644: it is data for the phone.
+    - name: Check libpcl.so
+      shell: bash
+      run: |
+        py=python3; if [ "$RUNNER_OS" = Windows ]; then py=python; fi
+        "$py" -I scripts/package/check-android-so.py target/android/libpcl.so
+        chmod 644 target/android/libpcl.so
+    # A build without the engine works and only refuses .js plugins, so nothing else would tell. The
+    # programs must hold the engine built in this run, and `phoecord` must run a plugin with it.
+    - name: Check the JavaScript engine is in every program
+      shell: bash
+      run: |
+        case "$RUNNER_OS" in
+          Windows) py=python; files="phoecord.exe phoecord-installer.exe phoecord_loader.dll" ;;
+          macOS) py=python3; files="phoecord phoecord-installer libphoecord_loader.dylib" ;;
+          *) py=python3; files="phoecord phoecord-installer libphoecord_loader.so" ;;
+        esac
+        "$py" -I scripts/package/check-js-engine.py target/js-engine/phoecord_js_engine.wasm \
+          $(printf 'target/release/%s ' $files)
+        export PHOECORD_DATA="$PWD/check/js" PHOECORD_CONFIG="$PWD/check/js/config.toml"
+        mkdir -p "$PHOECORD_DATA"
+        target/release/phoecord install examples/hello-plugin-js/plugin.js --yes
+        ls "$PHOECORD_DATA"/plugins/*/plugin.js
+        rm -rf "$PHOECORD_DATA"
+    - name: Packaging tools from the cache
+      id: tools
+      uses: actions/cache/restore@v6
+      with:
+        path: ~/.cargo-tools
+        key: packaging-tools-${{ inputs.os }}-${{ env.PACKAGER_VERSION }}-${{ env.GENERATE_RPM_VERSION }}
+    - name: Install cargo-packager (and cargo-generate-rpm)
+      if: steps.tools.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        cargo install cargo-packager --locked --version "$PACKAGER_VERSION" --root ~/.cargo-tools
+        if [ "$RUNNER_OS" = Linux ]; then
+          cargo install cargo-generate-rpm --locked --version "$GENERATE_RPM_VERSION" --root ~/.cargo-tools
+        fi
+    # Only main writes this cache, like the others (see package.yml).
+    - name: Keep the packaging tools
+      if: steps.tools.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+      uses: actions/cache/save@v6
+      with:
+        path: ~/.cargo-tools
+        key: ${{ steps.tools.outputs.cache-primary-key }}
+    - name: Put the tools on PATH
+      shell: bash
+      run: |
+        if [ "$RUNNER_OS" = Windows ]; then cygpath -w ~/.cargo-tools/bin; else echo ~/.cargo-tools/bin; fi >> "$GITHUB_PATH"
+    - name: Build the installers
+      shell: bash
+      working-directory: crates/phoecord-installer-gui
+      run: |
+        # Everything is built already, so the line that makes the packager run cargo first goes.
+        grep -q '^before-packaging-command = ' Cargo.toml
+        sed -i.bak '/^before-packaging-command = /d' Cargo.toml && rm Cargo.toml.bak
+        args=()
+        for f in ${{ inputs.formats }}; do args+=(-f "$f"); done
+        cargo packager --release "${args[@]}"
+    - name: Build the .rpm
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        # The .rpm's line for libpcl.so is commented out: a build without the Android NDK has no
+        # such file, and cargo-generate-rpm stops at a missing one.
+        toml=crates/phoecord-installer-gui/Cargo.toml
+        grep -q '^ *#android# ' "$toml"
+        sed -i 's/^\( *\)#android# /\1/' "$toml"
+        # An own search for what the package needs: the phone's library is not a part of it.
+        cargo generate-rpm -p crates/phoecord-installer-gui -o target/packages/ \
+          --auto-req scripts/package/find-requires.sh
+        # A need no Linux has (Android's names carry no version, as libc.so) makes dnf refuse it.
+        if rpm -qpR target/packages/*.rpm | grep -E '^lib(c|m|dl|log|android)\.so\('; then
+          echo "::error::the .rpm asks for Android's libraries"; exit 1
+        fi
+    - name: Check the loader is in the setup
+      if: runner.os == 'Windows'
+      shell: bash
+      run: |
+        # NSIS setups are 7-Zip archives: the loader must be at loader/version.dll (ruling Q3).
+        exe=$(ls target/packages/*-setup.exe | head -n1)
+        7z l "$exe" | tee listing.txt
+        grep -E 'loader[\/]version\.dll' listing.txt
+        if grep -E '(^|[ \/])version\.dll$' listing.txt | grep -v loader; then
+          echo "::error::version.dll next to the binaries"; exit 1
+        fi
+        # libpcl.so beside the window, byte for byte the checked one.
+        7z e -y -bso0 -ocheck/setup "$exe" libpcl.so
+        cmp check/setup/libpcl.so target/android/libpcl.so
+    - name: The setup replaces a phoecord.exe that is in use
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $setup = (Get-ChildItem target/packages/*-setup.exe | Select-Object -First 1).FullName
+        scripts/package/setup-locked-check.ps1 -Setup $setup -Expect target/release/phoecord.exe -Loader target/release/phoecord_loader.dll
+    - name: Sign the app and refresh the .dmg
+      if: runner.os == 'macOS'
+      shell: bash
+      env:
+        MACOS_SIGN_P12: ${{ inputs.macos-sign-p12 }}
+        MACOS_SIGN_PASSWORD: ${{ inputs.macos-sign-password }}
+      run: bash scripts/package/sign-macos.sh target/packages
+    - name: Verify the signature
+      if: runner.os == 'macOS'
+      shell: bash
+      run: |
+        codesign --verify --deep --strict --verbose=2 target/packages/PhoeCord.app
+        dmg=$(ls target/packages/*.dmg | head -n1)
+        mnt=$(mktemp -d)
+        hdiutil attach "$dmg" -mountpoint "$mnt" -nobrowse -quiet
+        codesign --verify --deep --strict --verbose=2 "$mnt/PhoeCord.app"
+        cmp "$mnt/PhoeCord.app/Contents/Resources/libpcl.so" target/android/libpcl.so
+        hdiutil detach "$mnt" -quiet
+    - name: Name the files
+      shell: bash
+      run: bash scripts/package/name-files.sh target/packages
+    - name: Install the .deb (Ubuntu) and the .rpm (Fedora)
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        deb=$(ls target/packages/PhoeCord_*_amd64.deb)
+        rpm=$(ls target/packages/PhoeCord_*_x86_64.rpm)
+        sudo apt-get install -y "./$deb"
+        phoecord --version
+        test -x /usr/bin/phoecord-installer
+        test -f /usr/share/applications/phoecord-installer.desktop
+        # The loader Phoenix is started with (`LD_PRELOAD`), where `phoecord` looks for it.
+        test -f /usr/lib/phoecord-installer/libphoecord_loader.so
+        cmp /usr/lib/phoecord-installer/libpcl.so target/android/libpcl.so
+        # The updater tells a .deb install from an .rpm one by this file.
+        test -f /var/lib/dpkg/info/phoecord.list
+        sudo apt-get remove -y phoecord
+        test ! -e /usr/lib/phoecord-installer/libpcl.so
+        docker run --rm -v "$PWD/target/packages:/p:ro" -v "$PWD/target/android:/a:ro" fedora:41 bash -euc "
+          dnf install -y /p/$(basename "$rpm") >/dev/null
+          phoecord --version
+          test -x /usr/bin/phoecord-installer
+          test -f /usr/share/applications/phoecord-installer.desktop
+          test -f /usr/lib/phoecord-installer/libphoecord_loader.so
+          # No cmp in this image; sha256sum is there.
+          test \"\$(sha256sum < /usr/lib/phoecord-installer/libpcl.so)\" = \"\$(sha256sum < /a/libpcl.so)\"
+          rpm -q --recommends phoecord | grep -q certutil
+          dnf remove -y phoecord >/dev/null
+          test ! -e /usr/lib/phoecord-installer/libpcl.so
+        "
+    - name: SHA256SUMS
+      shell: bash
+      working-directory: target/packages
+      run: |
+        rm -rf PhoeCord.app
+        # Git Bash on Windows ships sha256sum but not shasum; macOS has shasum.
+        if command -v sha256sum >/dev/null; then sum="sha256sum"; else sum="shasum -a 256"; fi
+        find . -maxdepth 1 -type f \( -name '*.exe' -o -name '*.dmg' -o -name '*.deb' -o -name '*.rpm' \) \
+          -exec $sum {} + | sed 's#\./##' | tee SHA256SUMS-${{ inputs.os }}.txt
+    # The files without an installer: the zip for PhoeCord Portable, the command-line archives.
+    - name: Archive
+      shell: bash
+      env:
+        NAME: ${{ inputs.name }}
+      run: |
+        if [ "$GITHUB_REF_TYPE" = tag ]; then tag="$GITHUB_REF_NAME"; else tag="dev-${GITHUB_SHA::7}"; fi
+        mkdir -p out
+        if [ "$RUNNER_OS" = Windows ]; then
+          # The Windows zip is also the app\ folder of PhoeCord Portable (github.com/Nanda070/
+          # phoecord-portable): its launcher matches `^phoecord-.*-windows-x86_64\.zip$`, so the
+          # name and the layout (no top folder, loader\version.dll) are a contract. Own script.
+          bash scripts/package/windows-zip.sh "$tag" out
+          7z e -y -bso0 -ocheck/zip "out/phoecord-$tag-windows-x86_64.zip" libpcl.so
+          cmp check/zip/libpcl.so target/android/libpcl.so
+          ls -l out
+          exit 0
+        fi
+        base="phoecord-$tag-$NAME"
+        mkdir -p "dist/$base"
+        cp target/release/phoecord "dist/$base/"
+        # The Linux loader `phoecord launch` preloads into Phoenix, beside the binary.
+        if [ "$RUNNER_OS" = Linux ]; then cp target/release/libphoecord_loader.so "dist/$base/"; fi
+        for f in LICENSE NOTICE docs/TERMS.md docs/TERMS.ru.md; do
+          if [ -f "$f" ]; then cp "$f" "dist/$base/"; fi
+        done
+        if [ -d LICENSES ]; then cp -R LICENSES "dist/$base/"; fi
+        tar -czf "out/$base.tar.gz" -C dist "$base"
+        ls -l out
+    - uses: actions/upload-artifact@v7
+      with:
+        name: phoecord-binaries-${{ inputs.name }}
+        path: out/*
+        if-no-files-found: error
+        retention-days: 14
+    - uses: actions/upload-artifact@v7
+      with:
+        name: phoecord-installers-${{ inputs.os }}
+        path: |
+          target/packages/*.exe
+          target/packages/*.dmg
+          target/packages/*.deb
+          target/packages/*.rpm
+          target/packages/SHA256SUMS-*.txt
+        if-no-files-found: error
+        retention-days: 14

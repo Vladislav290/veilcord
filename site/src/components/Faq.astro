@@ -1,0 +1,67 @@
+---
+// The questions on /guides, by topic. Every question has an address of its own (`/guides/#logs`), so
+// support can link one answer; the page opens it. Old `/faq` addresses lead here.
+import { t, type Lang } from "../i18n";
+import { FAQ } from "../lib/faq";
+import { fold } from "../lib/fold";
+import { inline } from "../lib/richtext";
+
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const p = t(lang).faqPage;
+const cats = FAQ[lang];
+---
+<noscript><style is:inline>.doc-search { display: none; }</style></noscript>
+<section class="faq" id="faq">
+  <h2 class="faq-title">{p.title}</h2>
+  <p class="doc-lead">{p.lead}</p>
+  <input id="faq-search" class="doc-search" type="search" placeholder={p.search} autocomplete="off" aria-label={p.search} />
+  <nav class="doc-chips" aria-label={p.title}>
+    {cats.map((c) => <a href={`#${c.id}`}>{c.title}</a>)}
+  </nav>
+
+  {cats.map((c) => (
+    <section class="faq-cat" id={c.id} data-cat>
+      <h3>{c.title}</h3>
+      {c.items.map((it) => (
+        <details class="faq-item" id={it.id} data-q={fold(it.q + " " + it.a)}>
+          <summary set:html={inline(it.q)} />
+          <div class="faq-a">
+            <Fragment set:html={inline(it.a)} />
+            <a class="faq-link" href={`#${it.id}`} aria-label={`${p.link}: ${it.q}`}>{p.link}</a>
+          </div>
+        </details>
+      ))}
+    </section>
+  ))}
+  <div role="status"><p class="doc-empty" id="faq-empty" hidden>{p.empty}</p></div>
+</section>
+
+<script>
+  import { fold } from "../lib/fold";
+  const input = document.getElementById("faq-search") as HTMLInputElement;
+  const empty = document.getElementById("faq-empty")!;
+  input.addEventListener("input", () => {
+    const q = fold(input.value.trim());
+    let any = false;
+    document.querySelectorAll<HTMLElement>("[data-cat]").forEach((cat) => {
+      let shown = 0;
+      cat.querySelectorAll<HTMLDetailsElement>(".faq-item").forEach((it) => {
+        const hit = !q || it.dataset.q!.includes(q);
+        it.hidden = !hit;
+        if (hit) { shown++; it.open = !!q; }
+      });
+      cat.hidden = shown === 0;
+      if (shown) any = true;
+    });
+    empty.hidden = any;
+  });
+
+  // An address that names a question opens it.
+  const open = () => {
+    const it = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (it instanceof HTMLDetailsElement) { it.open = true; it.scrollIntoView(); }
+  };
+  open();
+  addEventListener("hashchange", open);
+</script>

@@ -1,46 +1,19 @@
-dist
-node_modules
-.VSCodeCounter
-.vars
-.secrets
-.input
+target/
+*.pdb
 
-*.exe
-vencord_installer
-equicord_installer
-
-.idea
-.DS_Store
-
-yarn.lock
-bun.lock
-package-lock.json
-
-*.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-lerna-debug.log*
-.pnpm-debug.log*
-*.tsbuildinfo
-
-.modules/
-# src/userplugins - Uncomment to ignore user plugins
-# src/userplugins
-
-ExtensionCache/
-/settings
-
-# vencord companion module cache
-.modules
-
-# wakatime related stuff
-.wakatime-project
-
-# discord modules cache
-misc/bundle
-
-# intl scripts
-misc/scripts
-
+# Never commit: local CA, tokens, traffic dumps, client binaries
+ca.key
+ca.pem
+*.pcap
+*.har
 .env
+dumps/
+local_dumps/
+
+# Website build output and dependencies (site/)
+site/node_modules/
+site/.astro/
+site/dist/
+
+# The patcher and libpcl.so for the page /android (site/scripts/android.mjs)
+site/public/android/

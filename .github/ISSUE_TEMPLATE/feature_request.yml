@@ -1,47 +1,50 @@
-name: Feature Request
-description: Have an idea for a new feature? Request it here! No plugin requests, go to our Discord server for that
+name: Feature
+description: Suggest something for the core, proxy, loader or installer
+title: "feat: "
 labels: [enhancement]
-title: "[Feature] <title>"
-
 body:
-    - type: markdown
-      attributes:
-          value: |
-              This form is not for any of the following:
-              - Plugin requests - Go to our [Discord server](https://equicord.org/discord) for that
-              - Feature requests for plugins - Go to our [Discord server](https://equicord.org/discord) for that
-
-    - type: textarea
-      id: feature-description
-      attributes:
-          label: A clear and concise description of the feature you'd like to see
-      validations:
+  - type: markdown
+    attributes:
+      value: A new plugin? Use the "Plugin" template. Check [ROADMAP.md](https://github.com/Nanda070/phoecord/blob/main/docs/ROADMAP.md) first, it may already be planned.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What is inconvenient or impossible today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: How it should work. If the Plugin API changes, which types and why.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      multiple: true
+      options:
+        - core (Plugin API)
+        - proxy
+        - plugin-runtime / SDK
+        - loader
+        - installer
+        - cli
+        - localization
+        - docs
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: What else you considered.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I searched for similar issues and for an item in ROADMAP.md
           required: true
-
-    - type: textarea
-      id: implementation-notes
-      attributes:
-          label: Implementation Notes
-          description: If you have ideas about how this could be implemented technically, share them here
-      validations:
-          required: false
-
-    - type: textarea
-      id: additional-context
-      attributes:
-          label: Additional context
-          description: Screenshots, mockups, examples from other apps, etc.
-      validations:
-          required: false
-
-    - type: checkboxes
-      id: agreement-check
-      attributes:
-          label: Request Agreement
-          options:
-              - label: I've searched existing issues and this hasn't been suggested before
-              - label: This is a **core modification feature**, not a plugin request (those go in Discord)
-              - label: This feature would benefit most users, not just a specific use case
-              - label: I understand that if any of the above conditions are not met, this issue will be deleted and I will be banned from creating future issues without further warning
-                required: true
-              - label: I am willing to work on this myself

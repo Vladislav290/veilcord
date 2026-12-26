@@ -1,0 +1,52 @@
+[package]
+name = "phoecord-android-patcher"
+description = "Phase 5: patches our loader into the user's own Discord for Android, aligns and signs base and splits with one key"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+# The DT_NEEDED rename (src/needed.rs) follows the same idea as EUPL-1.2 code we have the
+# owner's permission to learn from (licence text in LICENSES/); the crate as a whole, written
+# fresh for PhoeCord, is distributed under the workspace's GPL-3.0.
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[features]
+# Small signed APKs for the tests of `phoecord-android-install`; never in a build of ours.
+fixtures = ["dep:getrandom", "dep:rsa"]
+
+[dependencies]
+anyhow = "1"
+crc32fast = "1"
+# With `fixtures` alone: short RSA keys, which ring checks but does not make.
+getrandom = { version = "0.4", features = ["sys_rng"], optional = true }
+object = { version = "0.41", default-features = false, features = ["elf", "read_core", "std"] }
+# The signing key's file, in the format of `keytool`.
+p12-keystore = "0.4"
+rcgen.workspace = true
+ring = "0.17"
+rsa = { version = "0.10", default-features = false, features = ["encoding", "getrandom", "hazmat", "pkcs1v15"], optional = true }
+x509-parser = "0.18"
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+# Files and folders, which a browser does not have.
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+dirs.workspace = true
+tempfile = "3"
+
+# In a browser, random numbers come from the page (`crypto.getRandomValues`).
+[target.'cfg(all(target_family = "wasm", target_os = "unknown"))'.dependencies]
+getrandom = { version = "0.4", features = ["wasm_js"] }
+ring = { version = "0.17", features = ["wasm32_unknown_unknown_js"] }
+
+[dev-dependencies]
+# As `fixtures`, which the tests here always have.
+getrandom = { version = "0.4", features = ["sys_rng"] }
+rsa = { version = "0.10", default-features = false, features = ["encoding", "getrandom", "hazmat", "pkcs1v15"] }
+# The tests check signatures without the code that makes them.
+sha2 = "0.11"
+x509-parser = { version = "0.18", features = ["verify"] }
+
+[lints]
+workspace = true

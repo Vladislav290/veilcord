@@ -1,0 +1,47 @@
+[package]
+name = "phoecord-loader-android"
+description = "Phase 5: the loader inside Discord Phoenix on Android; takes liblog.so's place for libapp.so and puts the plugin engine on the bridge between Rust and Java"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[lib]
+# Built for aarch64-linux-android; the output file name is libpcl.so.
+name = "pcl"
+crate-type = ["cdylib"]
+
+# Only Android gets any: elsewhere the crate is empty but for the parts its tests cover.
+[target.'cfg(target_os = "android")'.dependencies]
+anyhow.workspace = true
+jni-sys = "0.4"
+libc = "0.2"
+phoecord-android-bridge = { path = "../phoecord-android-bridge" }
+phoecord-android-ui = { path = "../phoecord-android-ui" }
+phoecord-plugin-runtime.workspace = true
+phoecord-plugins.workspace = true
+phoecord-transport.workspace = true
+phoecord-core.workspace = true
+serde_json.workspace = true
+# Without `ureq/rustls`, which brings aws-lc: `ring` is smaller and the workspace has it already.
+rustls.workspace = true
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+
+[dev-dependencies]
+anyhow.workspace = true
+jni-sys = "0.4"
+phoecord-android-bridge = { path = "../phoecord-android-bridge" }
+phoecord-android-ui = { path = "../phoecord-android-ui" }
+phoecord-plugin-runtime.workspace = true
+phoecord-plugins.workspace = true
+phoecord-transport.workspace = true
+phoecord-core.workspace = true
+serde_json.workspace = true
+rustls.workspace = true
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+
+[lints]
+workspace = true

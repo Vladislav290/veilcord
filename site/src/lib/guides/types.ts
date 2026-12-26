@@ -1,0 +1,31 @@
+import type { Block } from "../richtext.ts";
+
+/** A guide's blocks: the wiki's, plus two tables whose state column comes from docs/PLUGINS.md. */
+export type GuideBlock =
+  | Block
+  /** Plugins of the same name: what each does (the app's words), its state, and a note. */
+  // `restart` adds a column saying whether Discord has to be restarted, from the loader's own list.
+  | { plugins: { name: string; note?: string }[]; restart?: true }
+  /** Another mod's plugin, and what does its job here. */
+  | { matches: { theirs: string; ours: string[]; note?: string }[] };
+
+export interface GuideSection {
+  title: string;
+  /** The section is a set of steps to follow: its list becomes HowTo data for search engines. */
+  howto?: boolean;
+  blocks: GuideBlock[];
+}
+
+export interface Guide {
+  slug: string;
+  /** The page's h1 and the start of its title. */
+  title: string;
+  /** For search results: one or two sentences, 70 to 160 characters. */
+  description: string;
+  /** Under the title, and on the list of guides. */
+  lead: string;
+  /** About something no release has yet: the page does not say it was checked against one. */
+  unreleased?: boolean;
+  sections: GuideSection[];
+  questions: { q: string; a: string }[];
+}

@@ -1,0 +1,11 @@
+---
+import WikiMoved from "../../../components/WikiMoved.astro";
+import { wikiPages, type Page } from "../../../lib/wiki/index";
+
+export function getStaticPaths() {
+  return wikiPages("tr").map((entry) => ({ params: { slug: entry.slug }, props: { entry } }));
+}
+
+const { entry } = Astro.props as { entry: Page };
+---
+<WikiMoved lang="tr" entry={entry} />
