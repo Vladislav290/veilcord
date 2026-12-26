@@ -48,7 +48,7 @@ pub enum UpdateToast {
 
 /// The release page of `version`: what's new in it.
 pub fn release_link(version: &str) -> String {
-    format!("https://github.com/Nanda070/phoecord/releases/tag/v{version}")
+    format!("https://github.com/Vladislav290/veilcord/releases/tag/v{version}")
 }
 
 /// `x.y.z` as numbers; anything else (a pre-release, garbage) is `None`.
@@ -351,7 +351,7 @@ mod tests {
             );
             assert!(title.contains("0.10.3"), "{lang}: {title}");
             assert!(
-                body.contains("https://github.com/Nanda070/phoecord/releases/tag/v0.10.3"),
+                body.contains("https://github.com/Vladislav290/veilcord/releases/tag/v0.10.3"),
                 "{lang}: {body}"
             );
             let (title, body) = words(

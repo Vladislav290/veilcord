@@ -1,0 +1,203 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+
+jobs:
+  checks:
+    name: Format and documentation checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: cargo fmt --all --check
+      - run: python scripts/gen_decisions.py --check
+      - run: python -I scripts/check_i18n.py
+
+  test-windows:
+    name: Windows x64 clippy and tests
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/rust-on-fast-disk
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+          targets: wasm32-wasip2
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: test
+          workspaces: |
+            .
+            crates/phoecord-plugin-runtime/tests/guest
+            crates/phoecord-plugin-runtime/tests/compat-guest
+            examples/plugins/clear_urls
+            examples/hello-plugin
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: cargo clippy
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: cargo test
+        run: cargo test --locked --workspace --no-fail-fast
+
+  js-engine:
+    name: Build JavaScript engine
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: crates/phoecord-plugin-runtime/js-engine
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip2
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release-js-engine
+          workspaces: crates/phoecord-plugin-runtime/js-engine
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-bin: false
+      - run: cargo build --release --locked --target wasm32-wasip2
+      - uses: actions/upload-artifact@v7
+        with:
+          name: built-js-engine
+          path: crates/phoecord-plugin-runtime/js-engine/target/wasm32-wasip2/release/phoecord_js_engine.wasm
+          if-no-files-found: error
+          retention-days: 1
+
+  plugin-tests:
+    name: Plugin SDK, JavaScript and TypeScript tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: plugin-tests
+          workspaces: |
+            .
+            crates/phoecord-plugin-runtime/js-engine
+            examples/hello-plugin
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: ALSA headers
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+      - name: SDK example
+        working-directory: examples/hello-plugin
+        run: cargo build --release --target wasm32-wasip2 --locked
+      - name: JavaScript plugin tests
+        run: cargo test --locked --release -p phoecord-plugin-runtime --test js
+      - name: TypeScript template tests
+        run: cargo test --locked --release -p phoecord-plugin-runtime --test hello_plugin_ts_wasm -- --ignored --nocapture
+
+  build-windows:
+    name: Build Windows x64 (${{ matrix.part }})
+    needs: js-engine
+    runs-on: windows-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: window
+            targets: --bin phoecord-installer
+            files: phoecord-installer.exe
+          - part: cli-loader
+            targets: --lib --bin phoecord
+            files: phoecord.exe phoecord_loader.dll
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/rust-on-fast-disk
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release
+          save-if: ${{ github.ref == 'refs/heads/main' && matrix.part == 'window' }}
+          cache-bin: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: built-js-engine
+          path: target/js-engine
+      - name: Build
+        shell: bash
+        run: cargo build --release --locked -p phoecord-installer-gui -p phoecord-cli -p phoecord-loader ${{ matrix.targets }}
+        env:
+          PHOECORD_JS_ENGINE: ${{ github.workspace }}/target/js-engine/phoecord_js_engine.wasm
+      - name: Collect
+        shell: bash
+        run: tar -cf "built-${{ matrix.part }}.tar" -C target/release ${{ matrix.files }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: built-windows-${{ matrix.part }}
+          path: built-${{ matrix.part }}.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  package-windows:
+    name: Package Windows x64
+    needs: [checks, test-windows, js-engine, plugin-tests, build-windows]
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: built-windows-*
+          path: built
+          merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: built-js-engine
+          path: target/js-engine
+      - name: Verify and package
+        run: |
+          set -euo pipefail
+          mkdir -p target/release
+          for f in window cli-loader; do tar -xf "built/built-$f.tar" -C target/release; done
+          python -I scripts/package/check-js-engine.py target/js-engine/phoecord_js_engine.wasm \
+            target/release/phoecord.exe target/release/phoecord-installer.exe target/release/phoecord_loader.dll
+          export PHOECORD_DATA="$PWD/check/js" PHOECORD_CONFIG="$PWD/check/js/config.toml"
+          mkdir -p "$PHOECORD_DATA"
+          target/release/phoecord.exe --version
+          target/release/phoecord.exe install examples/hello-plugin-js/plugin.js --yes
+          ls "$PHOECORD_DATA"/plugins/*/plugin.js
+          tag="dev-${GITHUB_SHA:0:7}"
+          bash scripts/package/windows-zip.sh "$tag" out
+          mv "out/phoecord-$tag-windows-x86_64.zip" "out/veilcord-$tag-windows-x86_64.zip"
+          cd out
+          sha256sum ./*.zip | sed 's#\./##' > SHA256SUMS
+          cat SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        with:
+          name: veilcord-windows-x64
+          path: out/*
+          if-no-files-found: error
+          retention-days: 14

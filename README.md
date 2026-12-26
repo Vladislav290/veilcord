@@ -1,4 +1,23 @@
 <p align="center">
+  <img src="docs/veilcord.svg" alt="Veilcord" width="88" height="88" />
+</p>
+
+# Veilcord
+
+Veilcord is a private Discord Phoenix mod in Rust for Windows, based on
+[PhoeCord v1.6.4](https://github.com/Nanda070/phoecord/tree/v1.6.4)
+(commit 136f5bd080d9f14b649a104131ee8ebac4171610).
+See [upstream attribution](docs/VEILCORD.md), [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+Windows x64 builds are available as artifacts of the
+[Build workflow](https://github.com/Vladislav290/veilcord/actions/workflows/build.yml).
+Self-updates are disabled in this build.
+
+---
+
+The following is the original PhoeCord documentation, retained for reference.
+
+<p align="center">
   <img src="assets/logo.svg" alt="PhoeCord" width="88" height="88" />
 </p>
 

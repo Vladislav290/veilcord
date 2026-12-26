@@ -84,3 +84,7 @@ Exceptions and third-party notices:
   spotifyControls plugin, which are Google's Material Icons (Apache-2.0).
 
 PhoeCord is not affiliated with Discord Inc., Vencord or Zed Industries.
+
+Veilcord modifications (2026): this distribution is a modified version of PhoeCord v1.6.4
+(https://github.com/Nanda070/phoecord, commit 136f5bd080d9f14b649a104131ee8ebac4171610).
+See docs/VEILCORD.md.

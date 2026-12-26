@@ -10,7 +10,7 @@ use eframe::egui::{self, Id, Rect, Sense, vec2};
 use egui_phosphor::regular as icon;
 use phoecord_proxy::config::Config;
 
-const REPO: &str = "https://github.com/Nanda070/phoecord";
+const REPO: &str = "https://github.com/Vladislav290/veilcord";
 /// PDSTheme, whose theme core the setup carries (3.1.1, 3.1.5).
 const PDSTHEME: &str = "https://github.com/PrikolProvider/PDSTheme";
 /// Midnight, whose palette is a built-in theme.
@@ -203,7 +203,8 @@ impl App {
             }
             ui.horizontal(|ui| {
                 let label = app.tr.t("gui-settings-update-switch");
-                let on = phoecord_installer::update::auto_enabled(&app.config.extra);
+                let on = phoecord_installer::update::UPDATES_ENABLED
+                    && phoecord_installer::update::auto_enabled(&app.config.extra);
                 if widgets::switch(ui, on, &label).clicked()
                     && let Err(e) =
                         app.save_config(|c| phoecord_installer::update::set_auto(&mut c.extra, !on))

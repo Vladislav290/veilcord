@@ -44,7 +44,7 @@ pub fn releases_url() -> String {
     let repo = env!("CARGO_PKG_REPOSITORY").trim_end_matches('/');
     let path = repo
         .strip_prefix("https://github.com/")
-        .unwrap_or("nanda070/phoecord");
+        .unwrap_or("Vladislav290/veilcord");
     format!("https://api.github.com/repos/{path}/releases?per_page=20")
 }
 
@@ -60,7 +60,7 @@ pub fn site_url() -> Option<String> {
     Some(if repo.starts_with("https://github.com/") {
         repo.to_string()
     } else {
-        "https://github.com/nanda070/phoecord".to_string()
+        "https://github.com/Vladislav290/veilcord".to_string()
     })
 }
 
@@ -277,6 +277,13 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
     phoecord_proxy::trust::sha256_hex(bytes)
 }
 
+/// Veilcord does not check for, download or install its own updates until its updater is set up.
+/// Set to true only together with the Veilcord update configuration.
+pub const UPDATES_ENABLED: bool = false;
+
+/// What a manual update check says while UPDATES_ENABLED is false.
+pub const UPDATES_DISABLED: &str = "Veilcord updates are disabled in this build";
+
 /// One HTTP GET of at most `limit` bytes.
 pub trait Fetch {
     fn get(&self, url: &str, limit: u64) -> Result<Vec<u8>>;
@@ -287,6 +294,9 @@ pub struct HttpFetch;
 
 impl Fetch for HttpFetch {
     fn get(&self, url: &str, limit: u64) -> Result<Vec<u8>> {
+        if !UPDATES_ENABLED {
+            bail!(UPDATES_DISABLED);
+        }
         if limit >= ASSET_LIMIT {
             http_download(url, limit)
         } else {
@@ -320,6 +330,9 @@ impl Default for LaunchFetch {
 
 impl Fetch for LaunchFetch {
     fn get(&self, url: &str, limit: u64) -> Result<Vec<u8>> {
+        if !UPDATES_ENABLED {
+            bail!(UPDATES_DISABLED);
+        }
         if limit >= ASSET_LIMIT {
             return http_download(url, limit);
         }
@@ -608,6 +621,8 @@ pub struct Updater<'a> {
     pub fetch: &'a dyn Fetch,
     /// Portable mode (`phoecord_core::portable`): never asks for, downloads or runs a setup.
     pub portable: bool,
+    /// The real updater while Veilcord's updates are off.
+    disabled: bool,
 }
 
 impl<'a> Updater<'a> {
@@ -623,6 +638,7 @@ impl<'a> Updater<'a> {
             key: UPDATE_KEY.to_string(),
             fetch,
             portable: phoecord_core::portable::current().is_some(),
+            disabled: !UPDATES_ENABLED,
         }
     }
 
@@ -645,6 +661,12 @@ impl<'a> Updater<'a> {
     /// Look for a newer release and download it. `now` is Unix seconds; `force` ignores
     /// [`CHECK_EVERY`]. The error text is also kept in [`State::error`].
     pub fn check(&self, now: u64, force: bool) -> Result<Checked> {
+        if self.disabled {
+            if force {
+                bail!(UPDATES_DISABLED);
+            }
+            return Ok(Checked::NotDue);
+        }
         if self.skip_portable() {
             return Ok(Checked::Portable);
         }
@@ -825,6 +847,9 @@ impl<'a> Updater<'a> {
     /// The downloaded installer to apply now, hashed again; a file that changed on disk is
     /// deleted and forgotten.
     pub fn ready(&self) -> Result<Option<(Pending, PathBuf)>> {
+        if self.disabled {
+            return Ok(None);
+        }
         if self.skip_portable() {
             return Ok(None);
         }
@@ -1601,6 +1626,7 @@ mod tests {
             key: owner().public(),
             fetch,
             portable: false,
+            disabled: false,
         }
     }
 
@@ -2550,11 +2576,38 @@ mod tests {
         if std::env::var_os("PHOECORD_UPDATE_URL").is_none() {
             assert_eq!(
                 releases_url(),
-                "https://api.github.com/repos/nanda070/phoecord/releases?per_page=20"
+                "https://api.github.com/repos/Vladislav290/veilcord/releases?per_page=20"
             );
         }
         assert!(is_loopback_http("http://127.0.0.1:8080/x"));
         assert!(!is_loopback_http("http://127.0.0.1@evil.test/"));
         assert!(!is_loopback_http("http://example.test/"));
+    }
+
+    #[test]
+    fn veilcord_system_updater_is_disabled() {
+        let t = tempfile::tempdir().unwrap();
+        let f = FakeFetch::default();
+        let u = Updater::system(t.path(), &t.path().join("phoecord.exe"), &f);
+        assert!(matches!(u.check(now(), false).unwrap(), Checked::NotDue));
+        let e = u.check(now(), true).unwrap_err();
+        assert_eq!(e.to_string(), UPDATES_DISABLED);
+        assert!(u.ready().unwrap().is_none());
+        assert!(f.asked.borrow().is_empty());
+        assert!(!u.dir.exists());
+        assert_eq!(
+            HttpFetch
+                .get("https://api.test/releases", 1024)
+                .unwrap_err()
+                .to_string(),
+            UPDATES_DISABLED
+        );
+        assert_eq!(
+            LaunchFetch::new()
+                .get("https://api.test/releases", 1024)
+                .unwrap_err()
+                .to_string(),
+            UPDATES_DISABLED
+        );
     }
 }

@@ -82,7 +82,8 @@ pub fn check_now(backend: &Backend) {
 }
 
 fn auto_enabled(mode: &Mode) -> bool {
-    Config::load(&mode.paths().config).map_or(true, |c| update::auto_enabled(&c.extra))
+    update::UPDATES_ENABLED
+        && Config::load(&mode.paths().config).map_or(true, |c| update::auto_enabled(&c.extra))
 }
 
 fn this_exe() -> std::path::PathBuf {

@@ -31,7 +31,8 @@ fn updater<'a>(paths: &Paths, fetch: &'a dyn update::Fetch) -> Updater<'a> {
 }
 
 fn auto_enabled(paths: &Paths) -> bool {
-    Config::load(&paths.config).map_or(true, |c| update::auto_enabled(&c.extra))
+    update::UPDATES_ENABLED
+        && Config::load(&paths.config).map_or(true, |c| update::auto_enabled(&c.extra))
 }
 
 fn autostart_installed() -> bool {
