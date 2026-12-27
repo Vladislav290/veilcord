@@ -63,7 +63,10 @@ impl HttpClient for UreqHttpClient {
             .call()
             .with_context(|| format!("GET {url}"))?;
         let mut out = Vec::new();
-        let mut limited = response.into_body().into_reader().take((max_bytes as u64) + 1);
+        let mut limited = response
+            .into_body()
+            .into_reader()
+            .take((max_bytes as u64) + 1);
         limited
             .read_to_end(&mut out)
             .with_context(|| format!("reading response body from {url}"))?;
@@ -203,7 +206,11 @@ pub fn compute_sha256_hex(bytes: &[u8]) -> String {
 
 /// Verifies `bytes` against the exact entry for `expected_filename` in `checksums_text`.
 /// Rejects missing entries, non-matching filenames, and hash mismatches.
-pub fn verify_sha256(bytes: &[u8], expected_filename: &str, checksums_text: &str) -> Result<String> {
+pub fn verify_sha256(
+    bytes: &[u8],
+    expected_filename: &str,
+    checksums_text: &str,
+) -> Result<String> {
     if !is_safe_filename(expected_filename) {
         bail!("unsafe release asset filename: {expected_filename:?}");
     }
@@ -299,9 +306,9 @@ pub fn download_and_verify(
     release: &ReleaseInfo,
     dest_dir: &Path,
 ) -> Result<VerifiedDownload> {
-    let sums_bytes = client.get_bytes(&release.checksums_asset.download_url, MAX_CHECKSUMS_BYTES)?;
-    let sums_text =
-        String::from_utf8(sums_bytes).context("SHA256SUMS.txt is not valid UTF-8")?;
+    let sums_bytes =
+        client.get_bytes(&release.checksums_asset.download_url, MAX_CHECKSUMS_BYTES)?;
+    let sums_text = String::from_utf8(sums_bytes).context("SHA256SUMS.txt is not valid UTF-8")?;
     let zip_bytes = client.get_bytes(&release.zip_asset.download_url, MAX_ARCHIVE_BYTES)?;
     let sha256 = verify_sha256(&zip_bytes, &release.zip_asset.name, &sums_text)?;
 
@@ -330,10 +337,10 @@ fn collect_relative_files(root: &Path, cur: &Path, out: &mut Vec<PathBuf>) -> io
         let path = entry.path();
         if path.is_dir() {
             collect_relative_files(root, &path, out)?;
-        } else if path.is_file() {
-            if let Ok(rel) = path.strip_prefix(root) {
-                out.push(rel.to_path_buf());
-            }
+        } else if path.is_file()
+            && let Ok(rel) = path.strip_prefix(root)
+        {
+            out.push(rel.to_path_buf());
         }
     }
     Ok(())
@@ -365,7 +372,10 @@ pub fn create_rollback_backup(install_dir: &Path, backup_dir: &Path) -> Result<V
 /// Restores `install_dir` to the exact state saved in `backup_dir`.
 pub fn restore_rollback_backup(backup_dir: &Path, install_dir: &Path) -> Result<()> {
     if !backup_dir.exists() {
-        bail!("rollback backup directory does not exist: {}", backup_dir.display());
+        bail!(
+            "rollback backup directory does not exist: {}",
+            backup_dir.display()
+        );
     }
     fs::create_dir_all(install_dir)?;
 
@@ -526,11 +536,13 @@ mod tests {
         let map = parse_sha256sums(&text);
         assert_eq!(map.len(), 2);
         assert_eq!(
-            map.get("veilcord-v1.0.0-windows-x86_64.zip").map(String::as_str),
+            map.get("veilcord-v1.0.0-windows-x86_64.zip")
+                .map(String::as_str),
             Some(valid_hash.as_str())
         );
         assert_eq!(
-            map.get("veilcord-v1.0.1-windows-x86_64.zip").map(String::as_str),
+            map.get("veilcord-v1.0.1-windows-x86_64.zip")
+                .map(String::as_str),
             Some("b".repeat(64).as_str())
         );
     }
@@ -542,8 +554,7 @@ mod tests {
         let sums = format!("{hash}  veilcord-v1.0.0-windows-x86_64.zip\n");
 
         // Valid
-        let verified =
-            verify_sha256(payload, "veilcord-v1.0.0-windows-x86_64.zip", &sums).unwrap();
+        let verified = verify_sha256(payload, "veilcord-v1.0.0-windows-x86_64.zip", &sums).unwrap();
         assert_eq!(verified, hash);
 
         // Tampered bytes
@@ -624,10 +635,17 @@ mod tests {
         // 1. Corrupt archive triggers automatic rollback
         let bad_zip = tmp.path().join("corrupt.zip");
         fs::write(&bad_zip, b"not-a-real-zip").unwrap();
-        let err = apply_verified_zip_with_rollback(&bad_zip, &install_dir, &backup_dir).unwrap_err();
+        let err =
+            apply_verified_zip_with_rollback(&bad_zip, &install_dir, &backup_dir).unwrap_err();
         assert!(err.to_string().contains("restored"), "{err}");
-        assert_eq!(fs::read(install_dir.join("phoecord.exe")).unwrap(), b"old-good-binary");
-        assert_eq!(fs::read(install_dir.join("config.txt")).unwrap(), b"old-config");
+        assert_eq!(
+            fs::read(install_dir.join("phoecord.exe")).unwrap(),
+            b"old-good-binary"
+        );
+        assert_eq!(
+            fs::read(install_dir.join("config.txt")).unwrap(),
+            b"old-config"
+        );
 
         // 2. ZipSlip archive (writes one valid file, then attempts ../escape) must roll back completely
         let slip_bytes = make_zip_bytes(&[
@@ -637,9 +655,13 @@ mod tests {
         ]);
         let slip_zip = tmp.path().join("slip.zip");
         fs::write(&slip_zip, slip_bytes).unwrap();
-        let err = apply_verified_zip_with_rollback(&slip_zip, &install_dir, &backup_dir).unwrap_err();
+        let err =
+            apply_verified_zip_with_rollback(&slip_zip, &install_dir, &backup_dir).unwrap_err();
         assert!(err.to_string().contains("restored"), "{err}");
-        assert_eq!(fs::read(install_dir.join("phoecord.exe")).unwrap(), b"old-good-binary");
+        assert_eq!(
+            fs::read(install_dir.join("phoecord.exe")).unwrap(),
+            b"old-good-binary"
+        );
         assert!(!install_dir.join("extra.dll").exists());
         assert!(!tmp.path().join("evil.txt").exists());
 
@@ -648,9 +670,15 @@ mod tests {
         let good_zip = tmp.path().join("good.zip");
         fs::write(&good_zip, good_bytes).unwrap();
         apply_verified_zip_with_rollback(&good_zip, &install_dir, &backup_dir).unwrap();
-        assert_eq!(fs::read(install_dir.join("phoecord.exe")).unwrap(), b"v2-good-binary");
+        assert_eq!(
+            fs::read(install_dir.join("phoecord.exe")).unwrap(),
+            b"v2-good-binary"
+        );
         // Manual rollback still works if needed
         restore_rollback_backup(&backup_dir, &install_dir).unwrap();
-        assert_eq!(fs::read(install_dir.join("phoecord.exe")).unwrap(), b"old-good-binary");
+        assert_eq!(
+            fs::read(install_dir.join("phoecord.exe")).unwrap(),
+            b"old-good-binary"
+        );
     }
 }

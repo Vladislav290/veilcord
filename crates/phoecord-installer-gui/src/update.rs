@@ -23,6 +23,7 @@ pub enum Note {
 
 /// The "Check for updates" button in Settings: where the manual check is.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
+#[allow(dead_code)]
 pub enum CheckState {
     /// Not asked for (or the window just opened).
     #[default]
@@ -50,6 +51,7 @@ impl CheckState {
 
 /// The result of a forced [`Updater::check`] as the button shows it. `current` is this build's
 /// version.
+#[allow(dead_code)]
 pub fn check_state(r: Result<Checked, String>, current: &str) -> CheckState {
     match r {
         Ok(Checked::Ready(p)) => CheckState::Available(p.version),

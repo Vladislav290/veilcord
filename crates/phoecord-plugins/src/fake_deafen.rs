@@ -626,8 +626,14 @@ mod tests {
         cmd.run(&mut h, &args(Some("on")));
         let (outcome, frame) = op4(&chain, &mut h, REAL);
         assert_eq!(outcome, Outcome::Changed);
-        assert_eq!(frame.get("d").and_then(|d| d.get("self_mute")), Some(&Val::Bool(true)));
-        assert_eq!(frame.get("d").and_then(|d| d.get("self_deaf")), Some(&Val::Bool(false)));
+        assert_eq!(
+            frame.get("d").and_then(|d| d.get("self_mute")),
+            Some(&Val::Bool(true))
+        );
+        assert_eq!(
+            frame.get("d").and_then(|d| d.get("self_deaf")),
+            Some(&Val::Bool(false))
+        );
 
         // Fake deafen only
         let (chain, cmd) = setup();
@@ -637,8 +643,14 @@ mod tests {
         cmd.run(&mut h, &args(Some("on")));
         let (outcome, frame) = op4(&chain, &mut h, REAL);
         assert_eq!(outcome, Outcome::Changed);
-        assert_eq!(frame.get("d").and_then(|d| d.get("self_mute")), Some(&Val::Bool(false)));
-        assert_eq!(frame.get("d").and_then(|d| d.get("self_deaf")), Some(&Val::Bool(true)));
+        assert_eq!(
+            frame.get("d").and_then(|d| d.get("self_mute")),
+            Some(&Val::Bool(false))
+        );
+        assert_eq!(
+            frame.get("d").and_then(|d| d.get("self_deaf")),
+            Some(&Val::Bool(true))
+        );
 
         // Both fake mute and fake deafen (default)
         let (chain, cmd) = setup();
@@ -646,7 +658,13 @@ mod tests {
         cmd.run(&mut h, &args(Some("on")));
         let (outcome, frame) = op4(&chain, &mut h, REAL);
         assert_eq!(outcome, Outcome::Changed);
-        assert_eq!(frame.get("d").and_then(|d| d.get("self_mute")), Some(&Val::Bool(true)));
-        assert_eq!(frame.get("d").and_then(|d| d.get("self_deaf")), Some(&Val::Bool(true)));
+        assert_eq!(
+            frame.get("d").and_then(|d| d.get("self_mute")),
+            Some(&Val::Bool(true))
+        );
+        assert_eq!(
+            frame.get("d").and_then(|d| d.get("self_deaf")),
+            Some(&Val::Bool(true))
+        );
     }
 }
