@@ -20,10 +20,6 @@ pub const ARCHIVED: &[(&str, &str)] = &[
         "excluded in Veilcord: paid-feature bypass (Nitro profile themes)",
     ),
     (
-        "fake_deafen",
-        "excluded in Veilcord: deceptive voice state (appear deafened while still listening)",
-    ),
-    (
         "follow_user",
         "excluded in Veilcord: stalking / tracking (auto-follow another user across voice channels)",
     ),

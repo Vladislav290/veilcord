@@ -5194,13 +5194,11 @@ mod tests {
     #[test]
     fn a_plugin_with_settings_keeps_its_changing_menu_label() {
         use phoecord_core::{Event, UiEvent};
-        // fake_deafen is archived in Veilcord, but its code still tests the settings wrapper.
-        assert!(
-            super::builtin()
-                .iter()
-                .all(|p| p.manifest().id != "fake_deafen")
-        );
-        let deafen = super::with_settings(Box::new(crate::fake_deafen::FakeDeafen::new()));
+        // fake_deafen is enabled as an opt-in built-in plugin in Veilcord (Fake Deafen + Fake Mute).
+        let deafen = super::builtin()
+            .into_iter()
+            .find(|p| p.manifest().id == "fake_deafen")
+            .expect("fake_deafen is in builtin()");
         assert!(!deafen.manifest().settings.is_empty());
         let button = deafen.manifest().menu[0].id.clone();
         assert_eq!(deafen.menu_label(&button), None);

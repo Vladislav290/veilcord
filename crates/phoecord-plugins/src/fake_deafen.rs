@@ -117,7 +117,7 @@ impl FakeDeafen {
                     PLUGIN_ID,
                     "FakeDeafen",
                     env!("CARGO_PKG_VERSION"),
-                    "Fake deafen yourself",
+                    "Fake deafen and fake mute (microphone) for Veilcord Phoenix",
                 );
                 m.layers = vec![phoecord_core::Layer::Network, phoecord_core::Layer::Ui];
                 m.authors = vec!["Cheterin Group".into()];
@@ -614,5 +614,39 @@ mod tests {
         assert!(cmd.run(&mut h, &args(Some("maybe"))).contains("maybe"));
         h.plugins.insert(PLUGIN_ID.into(), false);
         assert!(cmd.run(&mut h, &args(None)).contains("is off"));
+    }
+
+    #[test]
+    fn fake_mute_and_fake_deafen_work_independently_and_together() {
+        // Fake mute only (fake microphone)
+        let (chain, cmd) = setup();
+        let mut h = Rec::default()
+            .with("fakeMute", Val::Bool(true))
+            .with("fakeDeafen", Val::Bool(false));
+        cmd.run(&mut h, &args(Some("on")));
+        let (outcome, frame) = op4(&chain, &mut h, REAL);
+        assert_eq!(outcome, Outcome::Changed);
+        assert_eq!(frame.get("d").and_then(|d| d.get("self_mute")), Some(&Val::Bool(true)));
+        assert_eq!(frame.get("d").and_then(|d| d.get("self_deaf")), Some(&Val::Bool(false)));
+
+        // Fake deafen only
+        let (chain, cmd) = setup();
+        let mut h = Rec::default()
+            .with("fakeMute", Val::Bool(false))
+            .with("fakeDeafen", Val::Bool(true));
+        cmd.run(&mut h, &args(Some("on")));
+        let (outcome, frame) = op4(&chain, &mut h, REAL);
+        assert_eq!(outcome, Outcome::Changed);
+        assert_eq!(frame.get("d").and_then(|d| d.get("self_mute")), Some(&Val::Bool(false)));
+        assert_eq!(frame.get("d").and_then(|d| d.get("self_deaf")), Some(&Val::Bool(true)));
+
+        // Both fake mute and fake deafen (default)
+        let (chain, cmd) = setup();
+        let mut h = Rec::default();
+        cmd.run(&mut h, &args(Some("on")));
+        let (outcome, frame) = op4(&chain, &mut h, REAL);
+        assert_eq!(outcome, Outcome::Changed);
+        assert_eq!(frame.get("d").and_then(|d| d.get("self_mute")), Some(&Val::Bool(true)));
+        assert_eq!(frame.get("d").and_then(|d| d.get("self_deaf")), Some(&Val::Bool(true)));
     }
 }
