@@ -1,165 +1,77 @@
 <p align="center">
-  <img src="docs/veilcord.svg" alt="Veilcord" width="88" height="88" />
+  <img src="docs/veilcord.svg" width="120" height="120" alt="Veilcord logo" />
 </p>
 
-# Veilcord
-
-Veilcord is a private Discord Phoenix mod in Rust for Windows, based on
-[PhoeCord v1.6.4](https://github.com/Nanda070/phoecord/tree/v1.6.4)
-(commit 136f5bd080d9f14b649a104131ee8ebac4171610).
-See [upstream attribution](docs/VEILCORD.md), [LICENSE](LICENSE) and [NOTICE](NOTICE).
-
-Windows x64 builds are available as artifacts of the
-[Build workflow](https://github.com/Vladislav290/veilcord/actions/workflows/build.yml).
-Self-updates are disabled in this build.
-
----
-
-The following is the original PhoeCord documentation, retained for reference.
+<h1 align="center">Veilcord</h1>
 
 <p align="center">
-  <img src="assets/logo.svg" alt="PhoeCord" width="88" height="88" />
-</p>
-
-<h1 align="center">PhoeCord</h1>
-
-<p align="center">
-  <strong>The first mod loader for Discord Phoenix, Discord's new native client written in Rust (GPUI).</strong><br />
-  Vencord-style plugins for it, in Rust.
+  <strong>Privacy-first native Rust mod for Discord Phoenix</strong><br />
+  Local proxy defense · VeilTunnel (Tor &amp; WireGuard) · Button-only SHA-256 updater · Material 3 UI (RU / EN)
 </p>
 
 <p align="center">
-  <a href="https://github.com/Nanda070/phoecord/releases/latest"><img src="https://img.shields.io/github/v/release/Nanda070/phoecord?style=flat-square&color=ff8a1f&label=release" alt="Latest release" /></a>
-  <a href="https://github.com/Nanda070/phoecord/releases"><img src="https://img.shields.io/github/downloads/Nanda070/phoecord/total?style=flat-square&color=ff4d1a&label=downloads" alt="Total downloads" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-3da639?style=flat-square" alt="GPL-3.0" /></a>
-  <a href="https://discord.gg/dV3pVd2aDY"><img src="https://img.shields.io/badge/discord-join-5865F2?style=flat-square&logo=discord&logoColor=white" alt="Discord server" /></a>
-</p>
-
-<p align="center">
-  <a href="https://phoecord.dev/download"><b>⬇ Download PhoeCord</b></a> ·
-  <a href="https://github.com/Nanda070/phoecord/releases/latest">Releases</a>
-</p>
-
-<p align="center">
-  <a href="https://phoecord.dev">Website</a> ·
-  <a href="https://phoecord.dev/plugins">Plugins</a> ·
-  <a href="https://phoecord.dev/wiki">Wiki</a> ·
-  <a href="https://github.com/phoecord/phoecord-portable">Portable</a> ·
-  <a href="https://discord.gg/dV3pVd2aDY">Discord</a> ·
-  <a href="docs/README.md">Docs</a> ·
-  <a href="CONTRIBUTING.md">Contributing</a>
+  <a href="README.ru.md">Русская версия</a> ·
+  <a href="docs/NETWORK.md">Network Map</a> ·
+  <a href="SECURITY.md">Security Policy</a> ·
+  <a href="CHANGELOG.md">Changelog</a> ·
+  <a href="LICENSE">GPL-3.0 License</a>
 </p>
 
 ---
 
-## Highlights
+## What is Veilcord?
 
-- **194 plugins** with Vencord's names: MessageLogger (deleted messages stay under a red tint with the edit history), FakeNitro, PermissionsViewer, ImageZoom, PinDMs, SpotifyControls, QuestMaster and more.
-- **Import from Vencord**: your plugin settings carry over 1:1 (`phoecord import-vencord`), Vencord themes convert with `phoecord theme import`.
-- **Plugin list export/import**: the Plugins page and `phoecord plugins export <file>` / `phoecord plugins import <file>` save which plugins are on and their settings to a `phoecord-plugins.toml` and read one back (never tokens, proxy or paths; asks before applying).
-- **Themes** that cover the whole Phoenix window (a theme can also style Discord's own panels with CSS rules, [`docs/element-rules.md`](docs/element-rules.md)), themes from a link, Quick CSS, icon packs and animated backgrounds (Windows), plus PhoeCord's own settings pages inside the client.
-- **Network plugins through a local proxy** on Windows, Linux and macOS: they keep working after client updates. The on-screen layer (settings pages, themes, plugins that draw in the client) runs in Discord Phoenix on Windows, Linux (since 1.0.0) and macOS with Apple Silicon (since 1.2.0, fewer on-screen plugins).
-- **PhoeCord on Android, in beta** (since 1.6.2): 42 plugins, switched in Discord's own settings or with `/phoecord`. It runs in Discord Phoenix, which it starts by itself since 1.6.3, without Nitro. It works in an emulator; nobody has tried it on a real phone with Phoenix yet.
-- **Structural locators**: hooks are found from the client's own code, not from fixed addresses, so an update breaks at most the on-screen layer, never the client.
-- **Plugins by anyone**: one plain [`.js` file](docs/plugins/javascript.md) with no build step (since 1.6.4), or a WASM package in Rust or TypeScript from the [plugin template](https://github.com/phoecord/plugin-template). They load without a restart, in a sandbox, and show the rights they ask for first.
-- **Safe mode**: when Discord crashes twice right after its start, the next start is without plugins, and PhoeCord says which one changed last.
-- **Private**: a certificate made on your machine, limited to Discord's domains. No telemetry.
-- **Signed updates**: installed copies update themselves and check every file before installing.
+**Veilcord** is a privacy-focused native Rust modification for **Discord Phoenix** (Discord's native Rust/GPUI desktop client), forked from upstream [PhoeCord v1.6.4](https://github.com/Nanda070/phoecord) under **GPL-3.0-or-later**.
 
-## How it works
+Veilcord removes spy/stalker and paid-bypass plugins, eliminates background third-party requests by default, adds a local privacy proxy shield, built-in Tor/WireGuard routing with WebRTC/UDP IP-leak protection, lossless upload metadata scrubbing, and a Material 3 settings interface in Russian and English.
 
-Phoenix is a compiled Rust binary: there is no JavaScript to patch and no stable ABI between builds. So PhoeCord works in two layers, and an update can break at most the smaller one.
+## Key Features
 
-| | |
-|:---|:---|
-| 🌐 **Network** | A local proxy rewrites Discord's REST and Gateway traffic. Most plugins live here |
-| 🎨 **UI** | A small in-process loader for themes, settings pages and on-screen plugins. If it misses after an update, only the UI turns off |
+### Privacy Shield & Anti-Tracker
+- **Discord Sensor Defense:** Blocks `POST /api/v*/streams/*/preview` thumbnail uploads at the local proxy layer so third-party scrapers cannot harvest live screen-share screenshots.
+- **Telemetry & Crash-Report Blocking:** Blocks `/science`, `/metrics`, `/error-reporting-proxy/`, `/crash-reports`, and Sentry hosts (`*.sentry.io`).
+- **Presence Sanitization:** Optionally strips game, app, and Spotify `activities` from outgoing Gateway `PRESENCE_UPDATE` frames.
+- **Token Leak Protection:** Automatically redacts Discord user/MFA tokens and `Authorization:` headers from logs, error reports, and exported backups.
+- **100% Local Homograph & Phishing Guard:** Offline punycode, mixed-script Cyrillic/Latin lookalike, and brand-impersonation link checker with zero external lookups.
+- **Lossless Upload Metadata Scrubber:** Strips EXIF, GPS, XMP, ICC, and comment metadata from outgoing JPEG, PNG, WebP, and MP4/MOV uploads without re-encoding image or video pixels.
+- **Panic Hotkey & Screen-Share Hide Mode:** Configurable hotkey (`Ctrl+Shift+Alt+P`) and toggle to mask DMs, server names, emails, and private channels during screen sharing.
+- **Interactive Network Log:** Thread-safe local ring buffer of proxy/gateway connections with one-click **Block / Unblock** host rules persisted in `config.toml`.
 
-## Install
+### VeilTunnel (Tor & WireGuard)
+- **Tor Mode (SOCKS5):** Routes Discord TCP/HTTPS/Gateway traffic through a local Tor SOCKS5 proxy while hard-blocking voice/WebRTC UDP hosts (`*.discord.media`, STUN/TURN) to prevent IP leaks.
+- **WireGuard Mode (TUN):** Generates sing-box WireGuard routing configs and optional **Windows Firewall Kill Switch** rules locking `Discord.exe` so direct non-VPN leaks are blocked.
 
-Download the installer for Windows, Linux or macOS from **[phoecord.dev/download](https://phoecord.dev/download)** or the [latest release](https://github.com/Nanda070/phoecord/releases/latest), run it, then open Discord with the **Discord Phoenix (PhoeCord)** shortcut. Installed copies update themselves.
+### Power-User & Reliability Tools
+- **Fake Deafen & Fake Mute (Microphone):** Opt-in built-in `fake_deafen` plugin (OFF by default) adapted for Veilcord Phoenix — independently control Fake Deafen (`fakeDeafen`) and Fake Mute (`fakeMute`) from the chat bar button, voice channel right-click menu, or `/phoecord fakedeafen [on|off]`.
+- **Button-Only Smart Updater:** Strictly manual (`AUTO_UPDATE = false`, zero background polling). Checks `Vladislav290/veilcord` GitHub Releases only when clicked, verifies exact SHA-256 against `SHA256SUMS.txt` before unpacking, and saves a full rollback backup before applying.
+- **Encrypted Local Vault & Backups:** Opt-in AES-256-GCM + PBKDF2-HMAC-SHA256 encrypted deleted-message log and password-protected `.veilbackup` settings export/import that explicitly strips and rejects any token, cookie, or secret keys.
+- **Safe Mode:** Automatically holds all plugins after 2 consecutive startup crashes/freezes and resets on a clean start.
+- **Plugin Conflict Warnings & Profiler:** Surfaces known plugin conflicts in the Plugins tab and tracks per-plugin startup time and memory footprint.
+- **Local Notes/Reminders & Offline GDPR Archive Viewer:** Encrypted local notes/reminders and a 100% offline viewer/searcher for Discord's official GDPR data package (`account/user.json`, `messages/index.json`, JSON/CSV).
+- **Material 3 Themes & Performance Mode:** Includes `veilcord-violet`, `veilcord-pitch-black`, and `veilcord-midnight-slate` themes plus Low-Overhead / Stream Performance Mode.
 
-**Android (beta, arm64, Android 9 or later):** on the phone at **[phoecord.dev/android](https://phoecord.dev/android)**, without a computer, or from the Android page of the PhoeCord app on a PC. Beside the normal Discord it is an app of its own, called PhoeCord. Your own copy of Discord is patched on your side: there is no ready Discord APK of mine anywhere.
+## Honest Limitations: What Client-Side Privacy Can & Cannot Hide
 
-Which Discord builds work: [Requirements](https://phoecord.dev/wiki#requirements).
+Veilcord protects what leaves your PC, but **no client mod can override Discord's own server-side visibility**:
+- **Public Voice Channels & Discord Sensor:** Blocking `/streams/*/preview` prevents live screenshot thumbnails from being uploaded, and stripping `PRESENCE_UPDATE` hides game/app status. However, if you join a public server's voice channel where a third-party scraper bot is also present, Discord's server still broadcasts your join/leave/mute/deafen events to everyone in that guild.
+- **Server-Side Logging:** Messages you send to Discord servers are stored on Discord's servers regardless of client mods.
+- **Tor & Voice:** Tor only transports TCP; Discord voice uses UDP/WebRTC. In Tor mode, Veilcord intentionally blocks voice hosts to prevent your real IP from leaking around Tor. Use WireGuard mode for private voice calls.
 
-## Plugins
+## Verification Status (Honest Report)
 
-Plugin names match Vencord's. The full list with search: **[phoecord.dev/plugins](https://phoecord.dev/plugins)**; every Vencord plugin is mapped one by one in [`docs/PLUGINS.md`](docs/PLUGINS.md). Languages: English, Russian, Polish, Spanish, Turkish and Indonesian.
+- **Verified automatically in Windows x64 CI (GitHub Actions):**
+  - `cargo fmt --all -- --check`
+  - `cargo clippy` on Windows x64
+  - Full Rust unit & integration test suite (`cargo test`)
+  - JS/TS plugin runtime tests and `phoecord_js_engine.wasm` build
+  - Release packaging (`veilcord-*-windows-x86_64.zip` + `SHA256SUMS.txt`)
+- **Needs live testing on a real Windows PC:**
+  - Launching against a live Discord Phoenix installation and account
+  - Live voice call testing (Fake Deafen / Fake Mute, WireGuard TUN voice routing)
+  - Live Tor SOCKS5 and Windows Firewall kill switch enforcement
 
-<details>
-<summary>Some of the plugins that ship today (grouped)</summary>
+## Credits & License
 
-- **Messages:** MessageLogger, ClearURLs, NormalizeMessageLinks, AnsiColors, TextReplace, PreviewMessage, SilentTyping, SilentMessageToggle, NoReplyMention, ReplyTimestamp, MessageClickActions, QuickReply, QuickMention, AddAttachments, CtrlEnterSend, ComposerSelect, NoMaskedUrlPaste, NoServerEmojis, TypingTweaks, NoTypingAnimation, ViewRaw, Translate, TimezoneDB, ShikiCodeblocks, StatusPresets, ExportMessages, PdfPreview (Windows), SplitLargeMessages, FormattingBar, WriteUppercase, SpoilerMode, KeywordNotify, FixEmbeds, CustomCommands, SendTimestamps, MessageLinkEmbeds
-- **Media and nitro:** FakeNitro, ImageZoom, ViewIcons, AlwaysAnimate, NoMosaic, BetterGifAltText, GifPaste, BetterUploadButton, VoiceMessages, VoiceDownload, PictureInPicture, GreetStickerPicker, StickerPaste, StickerServerIcons, SuperReactionTweaks, MediaPlaybackSpeed, FixImagesQuality, ReverseImageSearch, HideMedia
-- **Servers, DMs and users:** PinDMs, PermissionsViewer, ShowConnections, MemberCount, PlatformIndicators, RelationshipNotifier, ForceOwnerCrown, RoleColorEverywhere, BetterRoleDot, RadialStatus, ColorSighted, MentionAvatars, IrcColors, UserVoiceShow, WhoReacted, ServerListIndicators, MutedServersActivityBadge, AccountPanelServerProfile, ReadAllNotificationsButton, EditUsers, StaffTags, BetterFriendList, ActiveAccountNotifications, ReviewDB, ShowHiddenThings, TypingIndicator, OnePingPerDM
-- **Voice and music:** CallTimer, VolumeBooster, VoiceChatDoubleClick, IgnoreCalls, StreamCodecSelector, WebScreenShare (Windows), VoiceTimeMachine (Windows), WaitForSlot, SpotifyControls, SpotifyTweaks, SpotifyShareCommands, MusicRichPresence, DisableCallIdle, FakeDeafen, FollowUser, VoiceChatUtilities, NotificationVolume (Windows, Linux), SecretRingToneEnabler (Windows, Linux), InstantScreenshare (Windows), SoundboardToVoice (Windows), VoiceChannelLog, VoiceRejoin, CustomSounds (Windows)
-- **Privacy and cleanup:** NoTrack (on by default), GameActivityToggle, AnonymiseFileNames, NoBlockedMessages, NoPendingCount, NoF1, NoSystemBadge, AlwaysTrust, StreamerModeOnStream, NoMiddleClickPaste (Linux), HideNitroClutter, BlockKeywords, AntiRickroll, NoAccidentalCalls
-- **Client:** BetterSettings, BetterSessions, Experiments, ClientTheme, USRBG, Decor, QuestMaster, CharacterCounter (Windows), LoadingQuotes (Windows), AppIcon (Windows), HorizontalServerList, CollapsibleUI, ChannelTabs
-- **Themes:** Default, High Contrast, Light, Midnight, ClearVision, system24, Catppuccin (four flavours), Cyberpunk, Modern Glass, Modern Glass Light, Dark Matter, Discord+ and NotAnotherAnimeTheme, which update themselves with PhoeCord (a theme you edited is kept); two of them can switch by the time of day or with Windows' light and dark
-
-Everything except NoTrack and GlobalBadges (PhoeCord badges on profiles) is off until you turn it on.
-
-</details>
-
-## Community
-
-Questions, themes, plugin ideas and release news: **[discord.gg/dV3pVd2aDY](https://discord.gg/dV3pVd2aDY)**. Bugs and feature requests go to [Issues](https://github.com/Nanda070/phoecord/issues); vulnerabilities and leaks privately, see [`SECURITY.md`](SECURITY.md).
-
-## Around PhoeCord
-
-The rest lives in the [phoecord](https://github.com/phoecord) organization:
-
-| | |
-|:---|:---|
-| [phoecord-portable](https://github.com/phoecord/phoecord-portable) | Discord Phoenix with PhoeCord in one folder, no installer (Windows) |
-| [plugin-template](https://github.com/phoecord/plugin-template) | Start your own plugin |
-| [phoecord-bot](https://github.com/phoecord/phoecord-bot) | The bot of our Discord server |
-
-## Build
-
-```bash
-git clone https://github.com/nanda070/phoecord && cd phoecord
-cargo run                       # Rust 1.88+
-bash scripts/check.sh           # all checks (Windows: powershell -File scripts/check.ps1)
-```
-
-Branches, commits and PRs: [`CONTRIBUTING.md`](CONTRIBUTING.md). Rules for people and AI agents: [`AGENTS.md`](docs/AGENTS.md). Where every file lives: [`docs/CODE_MAP.md`](docs/CODE_MAP.md). Porting a plugin into PhoeCord: [`docs/PORTING_PLUGINS.md`](docs/PORTING_PLUGINS.md). Writing your own WASM plugin (Rust or TypeScript): the [template](https://github.com/phoecord/plugin-template) and [`docs/plugins/`](docs/plugins/README.md).
-
-## Contributors
-
-<!-- contributors:start -->
-<p>
-  <a href="https://github.com/Nanda070" title="Nanda070"><img src="https://github.com/Nanda070.png?size=96" width="64" height="64" alt="Nanda070" /></a>
-  <a href="https://github.com/Kennurken" title="Kennurken"><img src="https://github.com/Kennurken.png?size=96" width="64" height="64" alt="Kennurken" /></a>
-  <a href="https://github.com/ctyzc" title="ctyzc"><img src="https://github.com/ctyzc.png?size=96" width="64" height="64" alt="ctyzc" /></a>
-  <a href="https://github.com/meeeooooowwwwwww" title="meeeooooowwwwwww"><img src="https://github.com/meeeooooowwwwwww.png?size=96" width="64" height="64" alt="meeeooooowwwwwww" /></a>
-  <a href="https://github.com/matveee" title="matveee"><img src="https://github.com/matveee.png?size=96" width="64" height="64" alt="matveee" /></a>
-  <a href="https://github.com/buslan07" title="buslan07"><img src="https://github.com/buslan07.png?size=96" width="64" height="64" alt="buslan07" /></a>
-  <a href="https://github.com/Jinjer07" title="Jinjer07"><img src="https://github.com/Jinjer07.png?size=96" width="64" height="64" alt="Jinjer07" /></a>
-  <a href="https://github.com/ibryew" title="ibryew"><img src="https://github.com/ibryew.png?size=96" width="64" height="64" alt="ibryew" /></a>
-  <a href="https://github.com/mKonic" title="mKonic"><img src="https://github.com/mKonic.png?size=96" width="64" height="64" alt="mKonic" /></a>
-  <a href="https://github.com/ElPistoleroDev" title="ElPistoleroDev"><img src="https://github.com/ElPistoleroDev.png?size=96" width="64" height="64" alt="ElPistoleroDev" /></a>
-  <a href="https://github.com/Tymon3310" title="Tymon3310"><img src="https://github.com/Tymon3310.png?size=96" width="64" height="64" alt="Tymon3310" /></a>
-  <a href="https://github.com/geetcr4ck" title="geetcr4ck"><img src="https://github.com/geetcr4ck.png?size=96" width="64" height="64" alt="geetcr4ck" /></a>
-  <a href="https://github.com/trincaxt" title="trincaxt"><img src="https://github.com/trincaxt.png?size=96" width="64" height="64" alt="trincaxt" /></a>
-  <a href="https://github.com/Nescabir" title="Nescabir"><img src="https://github.com/Nescabir.png?size=96" width="64" height="64" alt="Nescabir" /></a>
-  <a href="https://github.com/claude" title="claude"><img src="https://github.com/claude.png?size=96" width="64" height="64" alt="claude" /></a>
-  <a href="https://github.com/u0f" title="u0f"><img src="https://github.com/u0f.png?size=96" width="64" height="64" alt="u0f" /></a>
-  <a href="https://github.com/KAVALDi" title="KAVALDi"><img src="https://github.com/KAVALDi.png?size=96" width="64" height="64" alt="KAVALDi" /></a>
-  <a href="https://github.com/ItsSKYT" title="ItsSKYT"><img src="https://github.com/ItsSKYT.png?size=96" width="64" height="64" alt="ItsSKYT" /></a>
-  <a href="https://github.com/VitzS7" title="VitzS7"><img src="https://github.com/VitzS7.png?size=96" width="64" height="64" alt="VitzS7" /></a>
-</p>
-<!-- contributors:end -->
-
-Everyone with a merged commit, from GitHub's contributors list ([graph](https://github.com/Nanda070/phoecord/graphs/contributors)); refreshed by itself: the [Contributors workflow](.github/workflows/contributors.yml) reruns `scripts/update_contributors.py` after each merge and once a day, and merges the change once CI is green. Want to join? See [`CONTRIBUTING.md`](CONTRIBUTING.md).
-
-Also thanks to [mKonic](https://github.com/mKonic) for the Linux port (menus, settings, clipboard, frame scripts, MentionAvatars and more, #929-#947) and [VitzS7](https://github.com/VitzS7) for Linux 2.0.101652 menus and settings (#948, closed as a duplicate of work that landed the same day).
-
-Thanks to [Vencord](https://github.com/Vendicated/Vencord) for the plugin ideas and to [Zed](https://github.com/zed-industries/zed) for open-sourcing GPUI. Not affiliated with Discord Inc., Vencord or Zed Industries.
-
----
-
-<p align="center">
-  <sub>© 2026 Cheterin Group · <a href="LICENSE">GPL-3.0</a> · <a href="SECURITY.md">report a leak privately</a></sub>
-</p>
+- **Veilcord:** Created and maintained by **Vladislav (`Vladislav290`)**, built with **Claude** and **Grok**.
+- **Upstream:** Based on [`Nanda070/phoecord`](https://github.com/Nanda070/phoecord) (PhoeCord v1.6.4).
+- **License:** **GNU General Public License v3.0 or later (GPL-3.0-or-later)**. See [`LICENSE`](LICENSE), [`NOTICE`](NOTICE), and [`LICENSES/`](LICENSES/).
