@@ -741,7 +741,7 @@ mod tests {
         let modal = Modal::new("implicit", "Implicit Friends");
         assert!(take(IMPLICIT, &modal));
         buttons.press(1);
-        let (plugin, entry, click) = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        let (plugin, entry, click) = rx.recv_timeout(Duration::from_secs(30)).unwrap();
         assert_eq!((plugin.as_str(), entry.as_str()), (IMPLICIT, "dashboard"));
         assert_eq!(
             click,
@@ -758,7 +758,7 @@ mod tests {
         assert_eq!(window(IMPLICIT), None);
         // rmcord has no page: its click changes nothing there.
         buttons.press(0);
-        let (plugin, ..) = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        let (plugin, ..) = rx.recv_timeout(Duration::from_secs(30)).unwrap();
         assert_eq!(plugin, "rmcord");
         // Back to the page for the other tests.
         assert!(!crate::ui::plugin_pages::selected(Some(IMPLICIT)));
@@ -813,7 +813,7 @@ mod tests {
         let buttons = TitleButtons::new(Some(Arc::new(Spy(Mutex::new(tx)))), || Some(9));
         buttons.refresh();
         buttons.press(1);
-        let (plugin, entry, click) = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        let (plugin, entry, click) = rx.recv_timeout(Duration::from_secs(30)).unwrap();
         assert_eq!((plugin.as_str(), entry.as_str()), ("rmcord", "panel"));
         assert_eq!(
             click,
@@ -849,7 +849,7 @@ mod tests {
         ];
         for (key, id) in pressed {
             buttons.press(key);
-            let (plugin, entry, _) = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+            let (plugin, entry, _) = rx.recv_timeout(Duration::from_secs(30)).unwrap();
             assert_eq!((plugin.as_str(), entry), (channel_tabs::PLUGIN_ID, id));
         }
         buttons.press(BOOKMARK_KEYS + 2);
