@@ -16,10 +16,10 @@ fn normalize_api_path(path: &str) -> &str {
             return after_digits;
         }
     }
-    if let Some(rest) = p.strip_prefix("/api/") {
-        if !rest.is_empty() {
-            return &p[4..];
-        }
+    if let Some(rest) = p.strip_prefix("/api/")
+        && !rest.is_empty()
+    {
+        return &p[4..];
     }
     p
 }

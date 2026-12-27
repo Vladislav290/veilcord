@@ -125,6 +125,7 @@ impl App {
         let t = self.tr.t("gui-privacy-shield");
         let h = self.tr.t("gui-privacy-shield-hint");
         self.setting(ui, &t, &h, |app, ui| {
+            let p = app.config.privacy.clone();
             let mut toggle_row = |label_key: &str, current: bool, update: fn(&mut Config, bool)| {
                 ui.horizontal(|ui| {
                     let label = app.tr.t(label_key);
@@ -139,7 +140,6 @@ impl App {
                 });
                 ui.add_space(theme::S1);
             };
-            let p = app.config.privacy.clone();
             toggle_row(
                 "gui-privacy-stream-preview",
                 p.block_stream_previews,
