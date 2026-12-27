@@ -160,6 +160,12 @@ async fn forward(
     // Keep the client's session headers in memory, for `Host::rest`.
     app.net.observe(up.host(), parts.uri.path(), &parts.headers);
     let method = parts.method.as_str().to_string();
+    if let Some(reason) =
+        crate::privacy_guard::should_block_rest(&app.cfg(), &method, parts.uri.path())
+    {
+        tracing::debug!("{} {}: {reason}", method, parts.uri.path());
+        return Ok(local_reply(204, None));
+    }
     let route = route_of(parts.uri.path());
     // The account of the token this request carries (several accounts share this proxy).
     let session = parts

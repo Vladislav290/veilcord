@@ -118,6 +118,12 @@ async fn front(
     };
     let host = auth.host().to_string();
     let port = auth.port_u16().unwrap_or(443);
+    if let Some(reason) = crate::privacy_guard::should_block_connect(&app.cfg(), &host) {
+        tracing::debug!("CONNECT {host}:{port}: {reason}");
+        let mut r = Response::new(full(format!("{reason}\n")));
+        *r.status_mut() = StatusCode::FORBIDDEN;
+        return Ok(r);
+    }
     let intercept = port == 443 && app.cfg().intercepts(&host);
     // The client behind `peer` is who plugins answer on this connection (SoundboardToVoice).
     tokio::spawn(crate::mic_relay::CLIENT.scope(peer, async move {

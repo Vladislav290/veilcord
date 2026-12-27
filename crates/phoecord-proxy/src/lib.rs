@@ -23,6 +23,7 @@ pub mod modal_relay;
 pub mod multipart;
 pub mod peer;
 pub mod pool;
+pub mod privacy_guard;
 pub mod process;
 pub mod profile_cache;
 pub mod record;
@@ -218,9 +219,8 @@ impl Proxy {
     /// The `upstream` proxy from the live config; `None` means connect directly.
     pub fn upstream_route(&self) -> anyhow::Result<Option<egress::Upstream>> {
         self.cfg()
-            .upstream
+            .effective_upstream()
             .as_deref()
-            .filter(|s| !s.trim().is_empty())
             .map(egress::Upstream::parse)
             .transpose()
     }

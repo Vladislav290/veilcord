@@ -368,11 +368,12 @@ where
                         }
                         session = phoecord_transport::identify_account(&v).or(session);
                         live.belongs_to(session);
+                        let stripped = crate::privacy_guard::sanitize_gateway_send(&app.cfg(), &mut v);
                         let r = app.on_send_as(session, &mut v);
                         sends = r.sends;
                         if r.drop {
                             None
-                        } else if r.changed {
+                        } else if r.changed || stripped {
                             Some(frame(send_codec, None, send_codec.encode(&v))?)
                         } else if text {
                             Some(Message::text(String::from_utf8_lossy(&data).into_owned()))

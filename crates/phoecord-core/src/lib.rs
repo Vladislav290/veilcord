@@ -12,9 +12,11 @@ pub mod message_facts;
 pub mod modal;
 pub mod plugin;
 pub mod portable;
+pub mod privacy;
 pub mod route;
 pub mod stall;
 mod val;
+pub mod veiltunnel;
 pub mod verbose;
 
 pub use modal::{

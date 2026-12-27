@@ -55,6 +55,12 @@ pub struct Config {
     /// `[bypass]`: reaching Discord on networks that block it (`docs/BYPASS.md`). Off by default.
     #[serde(skip_serializing_if = "is_default")]
     pub bypass: phoecord_bypass::Settings,
+    /// `[privacy]`: Veilcord stream-preview blocker, telemetry blocker, presence sanitizer, and performance toggles.
+    #[serde(skip_serializing_if = "is_default_privacy")]
+    pub privacy: phoecord_core::privacy::PrivacySettings,
+    /// `[veiltunnel]`: Tor / WireGuard routing and WebRTC/UDP IP-leak protection.
+    #[serde(skip_serializing_if = "is_default_veiltunnel")]
+    pub veiltunnel: phoecord_core::veiltunnel::VeilTunnelConfig,
     /// One table per plugin id; `enabled` is a key inside it, the rest are the plugin's own settings.
     pub plugins: BTreeMap<String, toml::Table>,
     /// Safe mode ([`hold_plugins`]): no plugin runs with this config. Never in the file.
@@ -66,6 +72,14 @@ pub struct Config {
 }
 
 fn is_default(s: &phoecord_bypass::Settings) -> bool {
+    *s == Default::default()
+}
+
+fn is_default_privacy(s: &phoecord_core::privacy::PrivacySettings) -> bool {
+    *s == Default::default()
+}
+
+fn is_default_veiltunnel(s: &phoecord_core::veiltunnel::VeilTunnelConfig) -> bool {
     *s == Default::default()
 }
 
@@ -93,6 +107,8 @@ impl Default for Config {
             plugins_off: Vec::new(),
             phoenix: Phoenix::default(),
             bypass: Default::default(),
+            privacy: Default::default(),
+            veiltunnel: Default::default(),
             plugins,
             held: holding_plugins(),
             extra: toml::Table::new(),
@@ -358,6 +374,16 @@ impl Config {
     /// start ([`Config::held`]).
     pub fn is_enabled(&self, id: &str) -> bool {
         !self.held && self.switched_on(id)
+    }
+
+    /// Effective upstream proxy URL: explicit `upstream` if set, else VeilTunnel's SOCKS5 URL (in Tor mode).
+    pub fn effective_upstream(&self) -> Option<String> {
+        self.upstream
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .or_else(|| self.veiltunnel.upstream_proxy_url())
     }
 
     /// Whether the user has a plugin on: its `enabled` key, else the default (only [`DEFAULT_ON`]
