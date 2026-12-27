@@ -1192,7 +1192,7 @@ fetch_hosts = ["evil.example.com"]
             there.needs_restart
         };
         assert!(restart("no_f1"));
-        assert!(!restart("fake_deafen"));
+        assert!(!restart("clear_urls"));
     }
 
     #[test]

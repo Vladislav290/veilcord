@@ -1443,16 +1443,18 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let host = proxy_host(dir.path());
         Config::default().save(&host.paths.config).unwrap();
-        let shown = |host: &Arc<Host>| host.sidebar_pages().contains(&PhoeCordPage::Quests);
+        let shown = |host: &Arc<Host>| {
+            let _ = host.sidebar_pages();
+            lock(&host.cache)
+                .config
+                .as_ref()
+                .is_some_and(|(_, c)| c.is_enabled("clear_urls"))
+        };
         assert!(!shown(&host));
         // As if it had been read this moment, however slow this test runs.
         let read = lock(&host.cache).config.take().unwrap().1;
         lock(&host.cache).config = Some((Instant::now() + Duration::from_secs(600), read));
-        std::fs::write(
-            &host.paths.config,
-            "[plugins.quest_master]\nenabled = true\n",
-        )
-        .unwrap();
+        std::fs::write(&host.paths.config, "[plugins.clear_urls]\nenabled = true\n").unwrap();
         assert!(!shown(&host), "not read again for this frame");
         host.apply_now();
         assert!(shown(&host), "an edit is seen at once");
@@ -1479,7 +1481,8 @@ mod tests {
             .map(|p| p.manifest().clone())
             .collect();
         let dir = tempfile::tempdir().unwrap();
-        let hidden: Config = toml::from_str("[plugins.fake_deafen]\nshowButton = false").unwrap();
+        let hidden: Config =
+            toml::from_str("[plugins.game_activity_toggle]\nshowButton = false").unwrap();
         let none = dir.path().join("no-theme.toml");
         let text = backup::export(&hidden, &manifests, &none).unwrap().text;
         let host = proxy_host(dir.path());
@@ -1487,7 +1490,7 @@ mod tests {
         show_button::apply(&Config::default());
         let plan = backup::plan(&text, &host.config(), &manifests, &none).unwrap();
         host.restore(&plan);
-        assert!(show_button::off("fake_deafen"));
+        assert!(show_button::off("game_activity_toggle"));
         show_button::apply(&Config::default());
     }
 

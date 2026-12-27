@@ -2242,3 +2242,24 @@ gui-android-fitting = Проверяю, подходит ли PhoeCord к это
 gui-android-fit-new = На этой версии Discord PhoeCord ещё не пробовали. Всё, что ему нужно, в ней есть, но если что-то не работает, напишите нам.
 gui-android-fit-no-page = Страница PhoeCord в настройках Discord в этой версии не работает. Включайте и выключайте плагины командой /phoecord в чате.
 gui-android-err-does-not-fit = PhoeCord пока не подходит к Discord { $version }. Когда выйдет новый PhoeCord, установите его и попробуйте снова. (Не хватает: { $why })
+
+# Центр приватности Veilcord, режим производительности и VeilTunnel
+gui-privacy-presets = Профиль Центра приватности
+gui-privacy-presets-hint = Выбери уровень защиты: Обычный (блок превью стримов и телеметрии), Приватный (+ скрытие активности, очистка URL, тихий набор) или Максимум (+ лёгкий режим и маршрутизация через Tor).
+gui-privacy-preset-standard = Обычный
+gui-privacy-preset-private = Приватный
+gui-privacy-preset-maximum = Максимум
+gui-privacy-shield = Щит приватности и производительности
+gui-privacy-shield-hint = Защита на уровне локального прокси от скриншотов Discord Sensor, телеметрии, трекинга активности, фишинговых ссылок и лишних анимаций.
+gui-privacy-stream-preview = Блокировать скриншоты превью стрима (защита от Discord Sensor)
+gui-privacy-telemetry = Блокировать телеметрию Discord, аналитику и Sentry
+gui-privacy-presence = Скрывать игровую и прикладную активность из статуса
+gui-privacy-homograph = Локальная защита от homograph- и фишинговых ссылок (офлайн)
+gui-privacy-perf-mode = Лёгкий режим для стримов и производительности (минимум анимаций)
+gui-veiltunnel-title = VeilTunnel (Tor / WireGuard)
+gui-veiltunnel-hint = Маршрутизация Discord через Tor SOCKS5 (с жёсткой блокировкой голосового UDP) или через WireGuard TUN с Windows Firewall kill switch.
+gui-veiltunnel-off = Выкл
+gui-veiltunnel-tor = Tor (SOCKS5)
+gui-veiltunnel-wg = WireGuard (TUN)
+gui-veiltunnel-block-udp = Блокировать голосовой UDP / *.discord.media в режиме Tor (защита от утечки IP в WebRTC)
+gui-veiltunnel-killswitch = Включить Windows Firewall kill switch для Discord.exe

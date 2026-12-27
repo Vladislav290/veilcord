@@ -481,9 +481,9 @@ fn turning_all_off_says_how_many_wait_for_a_restart() {
     let at_start = crate::ui::restart::AT_START[0];
     let mut config = Config::default();
     config.set_enabled(at_start, true).unwrap();
-    config.set_enabled("fake_deafen", true).unwrap();
+    config.set_enabled("clear_urls", true).unwrap();
     state.press(&Press::AskAllOff, true);
-    let manifests = [at_start, "fake_deafen"].map(|id| Manifest::new(id, id, "1.0.0", "x"));
+    let manifests = [at_start, "clear_urls"].map(|id| Manifest::new(id, id, "1.0.0", "x"));
     let src = Source {
         manifests: &manifests,
         packages: &[],
@@ -498,7 +498,7 @@ fn turning_all_off_says_how_many_wait_for_a_restart() {
     assert!(said.contains(&"phoenix-plugins-all-off-restart[count=1]".to_string()));
     // Off asks for a restart, back on without one asks no more.
     state.switched(at_start);
-    state.switched("fake_deafen");
+    state.switched("clear_urls");
     assert_eq!(state.restart.len(), 1);
     state.switched(at_start);
     assert!(state.restart.is_empty());

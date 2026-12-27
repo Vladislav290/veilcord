@@ -75,6 +75,150 @@ impl App {
         widgets::h1(ui, self.tr.t("gui-settings-title"));
         ui.add_space(theme::S6);
 
+        // Veilcord Privacy Center presets (Standard / Private / Maximum).
+        let t = self.tr.t("gui-privacy-presets");
+        let h = self.tr.t("gui-privacy-presets-hint");
+        self.setting(ui, &t, &h, |app, ui| {
+            use phoecord_core::privacy::{PrivacyPreset, PrivacySettings, preset_bundle};
+            let opts = [
+                (
+                    PrivacyPreset::Standard,
+                    app.tr.t("gui-privacy-preset-standard"),
+                ),
+                (
+                    PrivacyPreset::Private,
+                    app.tr.t("gui-privacy-preset-private"),
+                ),
+                (
+                    PrivacyPreset::Maximum,
+                    app.tr.t("gui-privacy-preset-maximum"),
+                ),
+            ];
+            let cur = if app.config.privacy == PrivacySettings::for_preset(PrivacyPreset::Maximum) {
+                2
+            } else if app.config.privacy == PrivacySettings::for_preset(PrivacyPreset::Private) {
+                1
+            } else {
+                0
+            };
+            let labels: Vec<String> = opts.iter().map(|o| o.1.clone()).collect();
+            if let Some(i) = widgets::tabs(ui, Id::new("privacy-preset-seg"), &labels, cur, 16.0) {
+                let bundle = preset_bundle(opts[i].0);
+                let reduce = bundle.privacy.reduced_motion || bundle.privacy.performance_mode;
+                if let Err(e) = app.save_config(|c| {
+                    c.privacy = bundle.privacy.clone();
+                    c.veiltunnel.mode = bundle.recommended_tunnel;
+                    for id in bundle.enable_plugins {
+                        let _ = c.set_enabled(id, true);
+                    }
+                }) {
+                    let msg = app.tr.f("gui-pkg-err-io", &[("why", &e)]);
+                    app.toast(ui.ctx(), msg, Tone::Danger);
+                } else {
+                    app.reduce_motion = reduce;
+                    motion::set_reduced(ui.ctx(), reduce);
+                }
+            }
+        });
+
+        // Core Privacy & Anti-Tracker toggles (Discord Sensor defense, telemetry, presence, homograph).
+        let t = self.tr.t("gui-privacy-shield");
+        let h = self.tr.t("gui-privacy-shield-hint");
+        self.setting(ui, &t, &h, |app, ui| {
+            let mut toggle_row = |label_key: &str, current: bool, update: fn(&mut Config, bool)| {
+                ui.horizontal(|ui| {
+                    let label = app.tr.t(label_key);
+                    if widgets::switch(ui, current, &label).clicked()
+                        && let Err(e) = app.save_config(|c| update(c, !current))
+                    {
+                        let msg = app.tr.f("gui-pkg-err-io", &[("why", &e)]);
+                        app.toast(ui.ctx(), msg, Tone::Danger);
+                    }
+                    ui.add_space(theme::S2);
+                    widgets::body(ui, label);
+                });
+                ui.add_space(theme::S1);
+            };
+            let p = app.config.privacy.clone();
+            toggle_row(
+                "gui-privacy-stream-preview",
+                p.block_stream_previews,
+                |c, v| {
+                    c.privacy.block_stream_previews = v;
+                },
+            );
+            toggle_row("gui-privacy-telemetry", p.block_telemetry, |c, v| {
+                c.privacy.block_telemetry = v;
+            });
+            toggle_row(
+                "gui-privacy-presence",
+                p.strip_presence_activities,
+                |c, v| {
+                    c.privacy.strip_presence_activities = v;
+                },
+            );
+            toggle_row("gui-privacy-homograph", p.link_homograph_guard, |c, v| {
+                c.privacy.link_homograph_guard = v;
+            });
+            toggle_row("gui-privacy-perf-mode", p.performance_mode, |c, v| {
+                c.privacy.performance_mode = v;
+                c.privacy.reduced_motion = v;
+                let _ = c.set_enabled("no_animations", v);
+                let _ = c.set_enabled("no_typing_animation", v);
+            });
+        });
+
+        // VeilTunnel (Tor / WireGuard + WebRTC UDP leak protection).
+        let t = self.tr.t("gui-veiltunnel-title");
+        let h = self.tr.t("gui-veiltunnel-hint");
+        self.setting(ui, &t, &h, |app, ui| {
+            use phoecord_core::veiltunnel::TunnelMode;
+            let opts = [
+                (TunnelMode::Off, app.tr.t("gui-veiltunnel-off")),
+                (TunnelMode::Tor, app.tr.t("gui-veiltunnel-tor")),
+                (TunnelMode::WireGuard, app.tr.t("gui-veiltunnel-wg")),
+            ];
+            let cur = opts
+                .iter()
+                .position(|(m, _)| *m == app.config.veiltunnel.mode)
+                .unwrap_or(0);
+            let labels: Vec<String> = opts.iter().map(|o| o.1.clone()).collect();
+            if let Some(i) = widgets::tabs(ui, Id::new("veiltunnel-mode-seg"), &labels, cur, 16.0) {
+                let mode = opts[i].0;
+                if let Err(e) = app.save_config(|c| c.veiltunnel.mode = mode) {
+                    let msg = app.tr.f("gui-pkg-err-io", &[("why", &e)]);
+                    app.toast(ui.ctx(), msg, Tone::Danger);
+                }
+            }
+            ui.add_space(theme::S2);
+            ui.horizontal(|ui| {
+                let label = app.tr.t("gui-veiltunnel-block-udp");
+                let on = app.config.veiltunnel.block_voice_udp_without_wg;
+                if widgets::switch(ui, on, &label).clicked()
+                    && let Err(e) =
+                        app.save_config(|c| c.veiltunnel.block_voice_udp_without_wg = !on)
+                {
+                    let msg = app.tr.f("gui-pkg-err-io", &[("why", &e)]);
+                    app.toast(ui.ctx(), msg, Tone::Danger);
+                }
+                ui.add_space(theme::S2);
+                widgets::body(ui, label);
+            });
+            ui.add_space(theme::S1);
+            ui.horizontal(|ui| {
+                let label = app.tr.t("gui-veiltunnel-killswitch");
+                let on = app.config.veiltunnel.enable_kill_switch;
+                if widgets::switch(ui, on, &label).clicked()
+                    && let Err(e) = app.save_config(|c| c.veiltunnel.enable_kill_switch = !on)
+                {
+                    let msg = app.tr.f("gui-pkg-err-io", &[("why", &e)]);
+                    app.toast(ui.ctx(), msg, Tone::Danger);
+                }
+                ui.add_space(theme::S2);
+                widgets::body(ui, label);
+            });
+        });
+
         // Language.
         let t = self.tr.t("gui-settings-lang");
         let h = self.tr.t("gui-settings-lang-hint");

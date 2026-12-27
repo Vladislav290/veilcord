@@ -256,6 +256,18 @@ fn create(path: &Path, text: &str) -> std::io::Result<bool> {
 pub const SHIPPED: &[(&str, &str)] = &[
     ("default", include_str!("../../../../themes/default.toml")),
     (
+        "veilcord-violet",
+        include_str!("../../../../themes/veilcord-violet.toml"),
+    ),
+    (
+        "veilcord-pitch-black",
+        include_str!("../../../../themes/veilcord-pitch-black.toml"),
+    ),
+    (
+        "veilcord-midnight-slate",
+        include_str!("../../../../themes/veilcord-midnight-slate.toml"),
+    ),
+    (
         "high-contrast",
         include_str!("../../../../themes/high-contrast.toml"),
     ),
@@ -561,6 +573,18 @@ const PREVIOUS: &[(&str, &[&str])] = &[
     (
         "not-another-anime-theme",
         &["92cf4a0259ab8739f48ec5a36686f2f00def2288166a4846d79899d46f6933ad"],
+    ),
+    (
+        "veilcord-violet",
+        &["fc3bc05da73d41e2532777b2eb7c800e7f05d50ed07dbd8296eafc79dd8732c9"],
+    ),
+    (
+        "veilcord-pitch-black",
+        &["3f822500dfbe27a985e8bab23d06b26eafc108e3c749e929862a284a2d6983aa"],
+    ),
+    (
+        "veilcord-midnight-slate",
+        &["f6b3aeb5f023d78421ac96d45de29903b5306d0fb3608a5bb4a2aa23b058fcfc"],
     ),
 ];
 

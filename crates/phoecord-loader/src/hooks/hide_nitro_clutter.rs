@@ -261,7 +261,8 @@ mod tests {
 
     #[test]
     fn nothing_is_hidden_while_the_plugin_is_off() {
-        assert!(wanted(&config("")).is_empty());
+        // Veilcord enables hide_nitro_clutter by default; switching it off hides nothing.
+        assert!(!wanted(&config("")).is_empty());
         assert!(wanted(&config("[plugins.hide_nitro_clutter]\nenabled = false")).is_empty());
     }
 

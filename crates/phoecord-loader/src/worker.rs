@@ -7979,7 +7979,6 @@ mod tests {
             "timezone_db",
             "staff_tags",
             "anti_rickroll",
-            "fake_nitro",
         ] {
             let on = config(&format!("[plugins.{id}]\nenabled = true\n"));
             assert!(message_rows_wanted(&on), "{id}");

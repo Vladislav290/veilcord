@@ -47,7 +47,7 @@ fn main() -> eframe::Result<()> {
     #[cfg(not(debug_assertions))]
     let fixed: Option<[f32; 2]> = None;
     let size = fixed.unwrap_or(window::DEFAULT);
-    let viewport = eframe::egui::ViewportBuilder::default().with_title("PhoeCord");
+    let viewport = eframe::egui::ViewportBuilder::default().with_title("Veilcord");
     // macOS: no separate grey title bar. The window's own near-black runs under the traffic
     // lights, which sit in a strip of `theme::TOP_INSET` the layout leaves free.
     #[cfg(target_os = "macos")]

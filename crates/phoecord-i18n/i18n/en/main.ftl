@@ -2246,3 +2246,24 @@ gui-android-fitting = Checking whether PhoeCord fits this Discord.
 gui-android-fit-new = PhoeCord has not been tried on this version of Discord yet. Everything it needs is there, but if something does not work, tell us.
 gui-android-fit-no-page = PhoeCord’s page in Discord’s settings does not work in this version. Switch plugins with /phoecord in a chat.
 gui-android-err-does-not-fit = PhoeCord does not fit Discord { $version } yet. Install a newer PhoeCord when there is one, and try again. (Missing: { $why })
+
+# Veilcord Privacy Center, Performance Mode & VeilTunnel
+gui-privacy-presets = Privacy Center preset
+gui-privacy-presets-hint = Choose a privacy profile: Standard (stream preview & telemetry blocked), Private (+ hide game/app activity, clear URLs, silent typing), or Maximum (+ low-overhead mode & Tor routing).
+gui-privacy-preset-standard = Standard
+gui-privacy-preset-private = Private
+gui-privacy-preset-maximum = Maximum
+gui-privacy-shield = Privacy & performance shield
+gui-privacy-shield-hint = Proxy-level protection against Discord Sensor stream scrapers, telemetry, activity tracking, phishing links, and heavy UI animations.
+gui-privacy-stream-preview = Block stream preview screenshots (Discord Sensor defense)
+gui-privacy-telemetry = Block Discord telemetry, analytics & Sentry
+gui-privacy-presence = Hide game & app activity from presence updates
+gui-privacy-homograph = Local homograph & phishing link guard (offline)
+gui-privacy-perf-mode = Low-overhead stream & performance mode (reduce animations)
+gui-veiltunnel-title = VeilTunnel (Tor / WireGuard)
+gui-veiltunnel-hint = Route Discord through Tor SOCKS5 (blocks voice UDP to prevent IP leaks) or WireGuard TUN with Windows Firewall kill switch.
+gui-veiltunnel-off = Off
+gui-veiltunnel-tor = Tor (SOCKS5)
+gui-veiltunnel-wg = WireGuard (TUN)
+gui-veiltunnel-block-udp = Block voice UDP / *.discord.media in Tor mode (prevent WebRTC IP leak)
+gui-veiltunnel-killswitch = Enable Windows Firewall kill switch for Discord.exe

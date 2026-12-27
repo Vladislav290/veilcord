@@ -326,13 +326,18 @@ mod tests {
 
     #[test]
     fn a_change_that_keeps_the_name_is_a_replace() {
-        // FakeNitro edits READY in place: same event, new `d`.
-        let e = engine("[plugins.fake_nitro]\nenabled = true\n");
-        let out = dispatch(&e, "READY", br#"{"user":{"id":"1","premium_type":0}}"#).unwrap();
+        // iLoveSpam edits MESSAGE_CREATE in place: same event, new `d`.
+        let e = engine("[plugins.i_love_spam]\nenabled = true\n");
+        let out = dispatch(
+            &e,
+            "MESSAGE_CREATE",
+            br#"{"id":"1","channel_id":"2","author":{"id":"3","public_flags":1048576}}"#,
+        )
+        .unwrap();
         let GatewayAction::Replace(d) = out.action else {
             panic!("expected a replace, got {:?}", out.action);
         };
         let d: serde_json::Value = serde_json::from_slice(&d).unwrap();
-        assert_eq!(d["user"]["premium_type"], 2);
+        assert_eq!(d["author"]["public_flags"], 0);
     }
 }

@@ -1398,12 +1398,9 @@ enabled = true
                 "[plugins.fake_nitro]\nenabled = true\n{extra}"
             )))
         };
-        assert_eq!(on(""), vec![Switch::StreamQuality, Switch::StreamHd]);
-        assert_eq!(
-            on("emoji_size = 64"),
-            vec![Switch::StreamQuality, Switch::StreamHd],
-            "FakeNitro's other settings leave it on"
-        );
+        // Veilcord archives fake_nitro (paid-feature bypass), so stream bypass patches stay off.
+        assert!(on("").is_empty());
+        assert!(on("emoji_size = 64").is_empty());
         assert!(on("enableStreamQualityBypass = false").is_empty());
         assert!(wanted(&config("[plugins.fake_nitro]\nenabled = false")).is_empty());
         assert_eq!(Switch::StreamQuality.plugin(), "fake_nitro");

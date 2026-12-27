@@ -9,38 +9,38 @@ use eframe::egui::{
 };
 use std::sync::Arc;
 
-/// Garnet on near-black. Text colours keep at least 4.5:1 against [`BG`] and [`SURFACE`].
+/// Veilcord Violet (Material 3). Text colours keep >= 7:1 (primary) and >= 4.5:1 (muted).
 pub mod color {
     use super::Color32;
 
     /// Window background.
-    pub const BG: Color32 = Color32::from_rgb(0x0E, 0x0A, 0x0B);
+    pub const BG: Color32 = Color32::from_rgb(0x12, 0x0E, 0x1E);
     /// The sidebar, a step darker than the window (drawn at [`SIDEBAR_ALPHA`] over the light).
-    pub const SIDEBAR: Color32 = Color32::from_rgb(0x0A, 0x07, 0x08);
-    /// Tiles, rows, fields.
-    pub const SURFACE: Color32 = Color32::from_rgb(0x17, 0x10, 0x12);
+    pub const SIDEBAR: Color32 = Color32::from_rgb(0x0D, 0x0A, 0x17);
+    /// Elevated Material 3 cards, tiles, rows, fields (#1C172E).
+    pub const SURFACE: Color32 = Color32::from_rgb(0x1C, 0x17, 0x2E);
     /// Secondary buttons, the selected tab, hovered rows.
-    pub const RAISED: Color32 = Color32::from_rgb(0x21, 0x16, 0x1A);
-    pub const RAISED_HOVER: Color32 = Color32::from_rgb(0x2B, 0x1D, 0x21);
+    pub const RAISED: Color32 = Color32::from_rgb(0x25, 0x1E, 0x3B);
+    pub const RAISED_HOVER: Color32 = Color32::from_rgb(0x2F, 0x26, 0x4A);
     /// Hairlines between areas and around tiles.
-    pub const LINE: Color32 = Color32::from_rgb(0x2F, 0x20, 0x24);
+    pub const LINE: Color32 = Color32::from_rgb(0x35, 0x2B, 0x52);
     /// Outlines that must read as an edge (selected tab, focused field).
-    pub const LINE_STRONG: Color32 = Color32::from_rgb(0x4A, 0x2B, 0x31);
+    pub const LINE_STRONG: Color32 = Color32::from_rgb(0x5B, 0x3D, 0xF0);
 
-    pub const TEXT: Color32 = Color32::from_rgb(0xF6, 0xED, 0xEE);
-    /// Secondary text (6.9:1 on BG).
-    pub const MUTED: Color32 = Color32::from_rgb(0xA8, 0x94, 0x9A);
+    pub const TEXT: Color32 = Color32::from_rgb(0xF4, 0xF0, 0xFF);
+    /// Secondary text (#CFC6F5, > 10:1 on BG and SURFACE).
+    pub const MUTED: Color32 = Color32::from_rgb(0xCF, 0xC6, 0xF5);
     /// Disabled text only.
-    pub const FAINT: Color32 = Color32::from_rgb(0x74, 0x63, 0x68);
+    pub const FAINT: Color32 = Color32::from_rgb(0x8E, 0x83, 0xB8);
 
-    /// The one accent: primary buttons. White text on it is 7.6:1.
-    pub const ACCENT: Color32 = Color32::from_rgb(0xA3, 0x18, 0x2F);
-    pub const ACCENT_HOVER: Color32 = Color32::from_rgb(0xB9, 0x1F, 0x39);
-    pub const ACCENT_PRESS: Color32 = Color32::from_rgb(0x8C, 0x13, 0x27);
-    /// The accent's light tone: selection, focus rings, the tab indicator, progress.
-    pub const ROSE: Color32 = Color32::from_rgb(0xF0, 0x6A, 0x7C);
+    /// Primary Material 3 violet accent (#5B3DF0). White text on it is 6.2:1.
+    pub const ACCENT: Color32 = Color32::from_rgb(0x5B, 0x3D, 0xF0);
+    pub const ACCENT_HOVER: Color32 = Color32::from_rgb(0x69, 0x4D, 0xF5);
+    pub const ACCENT_PRESS: Color32 = Color32::from_rgb(0x4B, 0x2F, 0xD8);
+    /// Accent light tone (#8B6CFF): selection, focus rings, tab indicator, progress.
+    pub const ROSE: Color32 = Color32::from_rgb(0x8B, 0x6C, 0xFF);
     /// Background of a selected tile.
-    pub const SELECTED: Color32 = Color32::from_rgb(0x1E, 0x12, 0x16);
+    pub const SELECTED: Color32 = Color32::from_rgb(0x22, 0x1A, 0x3A);
 
     /// States. Used only for state, never for decoration.
     pub const OK: Color32 = Color32::from_rgb(0x7F, 0xD9, 0xAE);
@@ -49,10 +49,10 @@ pub mod color {
     pub const WARN_BG: Color32 = Color32::from_rgb(0x2A, 0x20, 0x12);
     pub const DANGER: Color32 = Color32::from_rgb(0xFF, 0x8A, 0x94);
     pub const DANGER_BG: Color32 = Color32::from_rgb(0x2E, 0x12, 0x16);
-    pub const NEUTRAL_BG: Color32 = Color32::from_rgb(0x22, 0x1A, 0x1C);
+    pub const NEUTRAL_BG: Color32 = Color32::from_rgb(0x22, 0x1C, 0x35);
 
     /// Dimmed backdrop behind a dialog (alpha applied when drawn).
-    pub const SCRIM: Color32 = Color32::from_rgb(0x05, 0x03, 0x04);
+    pub const SCRIM: Color32 = Color32::from_rgb(0x06, 0x04, 0x0D);
 }
 
 // Spacing scale (points).
@@ -67,9 +67,9 @@ pub const S7: f32 = 48.0;
 /// How much of the window's light shows through the sidebar.
 pub const SIDEBAR_ALPHA: f32 = 0.86;
 
-pub const R_CONTROL: u8 = 8;
-pub const R_TILE: u8 = 12;
-pub const R_DIALOG: u8 = 14;
+pub const R_CONTROL: u8 = 12;
+pub const R_TILE: u8 = 16;
+pub const R_DIALOG: u8 = 24;
 
 pub fn radius(r: u8) -> CornerRadius {
     CornerRadius::same(r)
