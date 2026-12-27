@@ -193,8 +193,8 @@ jobs:
           bash scripts/package/windows-zip.sh "$tag" out
           mv "out/phoecord-$tag-windows-x86_64.zip" "out/veilcord-$tag-windows-x86_64.zip"
           cd out
-          sha256sum ./*.zip | sed 's#\./##' > SHA256SUMS
-          cat SHA256SUMS
+          sha256sum ./*.zip | sed 's#\./##' > SHA256SUMS.txt
+          cat SHA256SUMS.txt
       - uses: actions/upload-artifact@v7
         with:
           name: veilcord-windows-x64

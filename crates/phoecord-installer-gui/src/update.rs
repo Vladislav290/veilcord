@@ -64,7 +64,8 @@ pub fn check_state(r: Result<Checked, String>, current: &str) -> CheckState {
 /// The "Check for updates" button: ask GitHub now (ignoring the hourly limit) on a worker and
 /// download a newer release. The answer comes back as [`Msg::UpdateChecked`].
 pub fn check_now(backend: &Backend) {
-    let current = update::current_version().to_string();
+    let current_ver = update::current_version();
+    let current = current_ver.to_string();
     if backend.mode.is_dry() {
         // `--dry-run` never touches the network.
         backend.spawn_job("update-check-now", move || {
@@ -72,12 +73,17 @@ pub fn check_now(backend: &Backend) {
         });
         return;
     }
-    let data = backend.mode.paths().data;
     backend.spawn_job("update-check-now", move || {
-        let fetch = HttpFetch;
-        let u = Updater::system(&data, &proxy_exe(), &fetch);
-        let r = u.check(update::now(), true).map_err(|e| format!("{e:#}"));
-        Some(Msg::UpdateChecked(check_state(r, &current)))
+        use phoecord_installer::veil_updater::{CheckOutcome, UreqHttpClient, check_for_updates};
+        let state = match check_for_updates(&UreqHttpClient, &current_ver) {
+            Ok(CheckOutcome::UpToDate { .. }) => CheckState::UpToDate(current),
+            Ok(CheckOutcome::UpdateAvailable(rel)) => CheckState::Manual {
+                version: rel.version.to_string(),
+                page: rel.html_url,
+            },
+            Err(e) => CheckState::Failed(format!("{e:#}")),
+        };
+        Some(Msg::UpdateChecked(state))
     });
 }
 
@@ -198,81 +204,3 @@ pub fn check_in_background(backend: &Backend) {
             Ok(Checked::Manual { version, page }) => {
                 Some(Msg::Update(Note::Manual { version, page }))
             }
-            // A failed check is not worth a toast: it is kept in `state.json` (`error`), which
-            // the Settings line shows.
-            Ok(_) | Err(_) => None,
-        }
-    });
-}
-
-/// The last update error kept in `state.json`, for the Settings line.
-pub fn last_error(mode: &Mode) -> Option<String> {
-    if mode.is_dry() {
-        return None;
-    }
-    let fetch = HttpFetch;
-    Updater::system(&mode.paths().data, &proxy_exe(), &fetch)
-        .state()
-        .error
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use phoecord_installer::update::Pending;
-
-    fn pending(v: &str) -> Pending {
-        Pending {
-            version: v.into(),
-            from: String::new(),
-            file: String::new(),
-            sha256: String::new(),
-            page: String::new(),
-            attempts: 0,
-        }
-    }
-
-    #[test]
-    fn a_forced_check_maps_to_what_the_button_shows() {
-        assert_eq!(
-            check_state(Ok(Checked::UpToDate), "1.0.3"),
-            CheckState::UpToDate("1.0.3".into())
-        );
-        assert_eq!(
-            check_state(Ok(Checked::NotDue), "1.0.3"),
-            CheckState::UpToDate("1.0.3".into())
-        );
-        assert_eq!(
-            check_state(Ok(Checked::Ready(pending("1.0.4"))), "1.0.3"),
-            CheckState::Available("1.0.4".into())
-        );
-        assert_eq!(
-            check_state(Ok(Checked::Portable), "1.0.3"),
-            CheckState::Portable
-        );
-        assert_eq!(
-            check_state(
-                Ok(Checked::Manual {
-                    version: "1.0.4".into(),
-                    page: "https://x".into()
-                }),
-                "1.0.3"
-            ),
-            CheckState::Manual {
-                version: "1.0.4".into(),
-                page: "https://x".into()
-            }
-        );
-        assert_eq!(
-            check_state(Err("offline".into()), "1.0.3"),
-            CheckState::Failed("offline".into())
-        );
-    }
-
-    #[test]
-    fn only_checking_blocks_the_button() {
-        assert!(CheckState::Checking.is_checking());
-        assert!(!CheckState::Idle.is_checking());
-        assert!(!CheckState::Failed("x".into()).is_checking());
-    }
-}

@@ -60,5 +60,6 @@ pub mod terms;
 pub mod uninstall;
 pub mod update;
 pub mod update_splash;
+pub mod veil_updater;
 pub mod vencord;
 pub mod warm;
