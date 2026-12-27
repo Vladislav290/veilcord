@@ -506,7 +506,9 @@ mod tests {
 
     #[test]
     fn auto_update_is_strictly_disabled() {
-        assert!(!AUTO_UPDATE);
+        const {
+            assert!(!AUTO_UPDATE);
+        }
     }
 
     #[test]
