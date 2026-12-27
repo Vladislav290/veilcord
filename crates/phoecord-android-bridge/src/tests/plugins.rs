@@ -407,9 +407,10 @@ fn the_colours_of_a_profile_are_put_in_and_taken_out() {
     let bio = p::fake_profile_themes::encode(0x112233, 0x445566);
     let profile = |colors: Value| json!({"user_profile": {"bio": bio, "theme_colors": colors}});
     let colors = json!([0x112233, 0x445566]);
-    let new = fake.answered("/users/7/profile?x=1", &profile(Value::Null));
-    assert_eq!(new["user_profile"]["theme_colors"], colors);
-    assert_eq!(new["premium_type"], 2);
+    let original = profile(Value::Null);
+    // Veilcord archives fake_profile_themes: it must not add colours or pretend to be Nitro.
+    let new = fake.answered("/users/7/profile?x=1", &original);
+    assert_eq!(new, original);
 
     let none = on(p::no_profile_themes::NoProfileThemes::new());
     let new = none.answered("/users/7/profile", &profile(colors.clone()));

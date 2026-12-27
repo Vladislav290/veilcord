@@ -76,6 +76,7 @@ pub fn credit(id: &str) -> Option<&'static str> {
         "discord-plus" => Some("PlusInsta (MIT)"),
         "not-another-anime-theme" => Some("puckzxz (Unlicense), without its pictures"),
         "default" | "light" | "high-contrast" => Some("PhoeCord"),
+        "veilcord-violet" | "veilcord-pitch-black" | "veilcord-midnight-slate" => Some("Veilcord"),
         "cyberpunk" => Some("PhoeCord, after bielak's Cyberpunk 2077"),
         "modern-glass" | "modern-glass-light" => {
             Some("PhoeCord, after Alexis Modern by AlexisJonsson and hxntxihero")

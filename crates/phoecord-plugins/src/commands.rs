@@ -282,6 +282,13 @@ impl Commands {
         self
     }
 
+    /// Tests of archived plugins, whose code stays compiled, still register their commands.
+    #[cfg(test)]
+    pub(crate) fn with_archived_for_test(mut self, sub: Box<dyn Subcommand>) -> Commands {
+        self.subs.push(sub);
+        self
+    }
+
     fn options_json(sub: &dyn Subcommand) -> Val {
         let opts: Vec<Val> = sub
             .options()

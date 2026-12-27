@@ -5194,11 +5194,13 @@ mod tests {
     #[test]
     fn a_plugin_with_settings_keeps_its_changing_menu_label() {
         use phoecord_core::{Event, UiEvent};
-        let plugins = super::builtin();
-        let deafen = plugins
-            .iter()
-            .find(|p| p.manifest().id == "fake_deafen")
-            .expect("built in");
+        // fake_deafen is archived in Veilcord, but its code still tests the settings wrapper.
+        assert!(
+            super::builtin()
+                .iter()
+                .all(|p| p.manifest().id != "fake_deafen")
+        );
+        let deafen = super::with_settings(Box::new(crate::fake_deafen::FakeDeafen::new()));
         assert!(!deafen.manifest().settings.is_empty());
         let button = deafen.manifest().menu[0].id.clone();
         assert_eq!(deafen.menu_label(&button), None);

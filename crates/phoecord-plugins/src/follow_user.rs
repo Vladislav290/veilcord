@@ -828,7 +828,13 @@ mod tests {
     fn the_answer_is_a_sentence_in_the_plugins_own_bundle() {
         let p = FollowUser::new();
         let cmd = p.commands().remove(0);
-        let commands = crate::commands::Commands::empty().with(cmd);
+        let registered = crate::commands::Commands::empty().with(p.commands().remove(0));
+        assert_eq!(
+            registered.command(),
+            crate::commands::Commands::empty().command(),
+            "archived command must not be registered"
+        );
+        let commands = crate::commands::Commands::empty().with_archived_for_test(cmd);
         let chain = phoecord_plugin_runtime::Chain::new(vec![
             Box::new(p) as Box<dyn Plugin>,
             Box::new(commands),

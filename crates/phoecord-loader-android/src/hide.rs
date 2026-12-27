@@ -159,7 +159,10 @@ mod tests {
         let ids = |config: &Config| -> Vec<&str> {
             wanted(config).into_iter().map(|spot| spot.id).collect()
         };
-        assert!(ids(&config).is_empty(), "off at first");
+        // Veilcord hides Nitro clutter by default; the user can switch it off.
+        assert_eq!(ids(&config), ["Shop", "Quests"]);
+        config.set_enabled(NITRO, false).unwrap();
+        assert!(ids(&config).is_empty(), "nothing hidden when switched off");
         config.set_enabled(COMPOSER, true).unwrap();
         assert_eq!(ids(&config), ["composer.gift"]);
         config.set_enabled(NITRO, true).unwrap();

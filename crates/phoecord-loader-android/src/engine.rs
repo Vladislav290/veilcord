@@ -95,7 +95,7 @@ fn with_commands() -> (Vec<Box<dyn Plugin>>, OwnCommands) {
     commands.extend(friend_invites.commands());
     commands.extend(custom_commands.commands());
     commands.extend(spotify_share_commands.commands());
-    let plugins: Vec<Box<dyn Plugin>> = vec![
+    let mut plugins: Vec<Box<dyn Plugin>> = vec![
         Box::new(NoTrack::new()),
         Box::new(sticker_paste::StickerPaste::new()),
         Box::new(silent_typing::SilentTyping::new()),
@@ -144,6 +144,9 @@ fn with_commands() -> (Vec<Box<dyn Plugin>>, OwnCommands) {
         // It reads the reviews; `reviews.rs` shows them.
         Box::new(review_db::ReviewDb::on_android()),
     ];
+    // As on the desktop: archived plugins are not listed and cannot be switched.
+    plugins.retain(|p| phoecord_core::archived::reason(&p.manifest().id).is_none());
+    commands.retain(|c| phoecord_core::archived::reason(c.plugin_id()).is_none());
     (plugins, commands)
 }
 
@@ -494,13 +497,21 @@ mod tests {
             let ids = plugins().into_iter().map(|p| p.manifest().id.clone());
             ids.filter(|id| engine.cfg().is_enabled(id)).collect()
         };
-        assert_eq!(enabled(&engine), ["no_track", BADGES]);
+        const NITRO: &str = hide_nitro_clutter::PLUGIN_ID;
+        // Third-party badges are opt-in in Veilcord.
+        assert_eq!(enabled(&engine), ["no_track", NITRO]);
         // Two bad starts turn it off too, and who switched it off keeps it off.
         assert!(enabled(&new(&files, true).unwrap()).is_empty());
         engine.shared.persist_enabled("no_track", true).unwrap();
+        engine.shared.persist_enabled(NITRO, true).unwrap();
+        assert_eq!(enabled(&new(&files, false).unwrap()), ["no_track", NITRO]);
         engine.shared.persist_enabled(BADGES, true).unwrap();
-        assert_eq!(enabled(&new(&files, false).unwrap()), ["no_track", BADGES]);
+        assert_eq!(
+            enabled(&new(&files, false).unwrap()),
+            ["no_track", BADGES, NITRO]
+        );
         engine.shared.persist_enabled(BADGES, false).unwrap();
+        engine.shared.persist_enabled(NITRO, false).unwrap();
         assert_eq!(enabled(&new(&files, false).unwrap()), ["no_track"]);
         // One that was switched on goes off with the rest after two bad starts, and only then.
         engine.shared.persist_enabled("clear_urls", true).unwrap();
@@ -515,7 +526,7 @@ mod tests {
         assert!(files.join("phoecord/config.toml.bad").exists());
         assert_eq!(
             enabled(&new(&files, false).unwrap()),
-            ["no_track", MESSAGE_LOGGER, BADGES]
+            ["no_track", MESSAGE_LOGGER, NITRO]
         );
         std::fs::remove_dir_all(&files).unwrap();
     }
@@ -705,13 +716,21 @@ mod tests {
         let engine = new(&files, false).unwrap();
         let list = run(&engine, "plugins", "");
         assert!(list.contains("still go out on Android"), "{list}");
+        for (archived, _) in phoecord_core::archived::ARCHIVED {
+            assert!(
+                !list.contains(&format!("`{archived}`")),
+                "{archived} in {list}"
+            );
+            run(&engine, "toggle", archived);
+            assert!(!engine.cfg().is_enabled(archived), "{archived}");
+        }
         for plugin in plugins() {
             let id = &plugin.manifest().id;
             assert!(list.contains(&format!("`{id}`")), "{id} in {list}");
             let was = engine.cfg().is_enabled(id);
             assert_eq!(
                 was,
-                ["no_track", MESSAGE_LOGGER, BADGES].contains(&id.as_str()),
+                ["no_track", MESSAGE_LOGGER, hide_nitro_clutter::PLUGIN_ID].contains(&id.as_str()),
                 "{id}"
             );
             let said = run(&engine, "toggle", id);
