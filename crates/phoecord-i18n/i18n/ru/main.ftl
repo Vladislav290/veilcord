@@ -2263,3 +2263,16 @@ gui-veiltunnel-tor = Через Tor (SOCKS5)
 gui-veiltunnel-wg = Через WireGuard (TUN)
 gui-veiltunnel-block-udp = Блокировать голосовой UDP / *.discord.media в режиме Tor (защита от утечки IP в WebRTC)
 gui-veiltunnel-killswitch = Включить Windows Firewall kill switch для Discord.exe
+
+# Veilcord Stage 3 Privacy & Power-User Controls
+gui-privacy-scrub-metadata = Очищать EXIF, GPS и метаданные камеры перед отправкой фото и видео
+gui-privacy-screen-share-hide = Режим скрытия для демки экрана (маскировать ЛС, серверы, почту и приватные каналы)
+gui-privacy-panic-hotkey = Горячая клавиша Panic-кнопки: { $hotkey }
+gui-netlog-title = Интерактивный Network Log и блокировка хостов
+gui-netlog-hint = Последние подключения прокси (хранятся только в памяти). Нажмите «Заблокировать», чтобы добавить хост в локальный чёрный список.
+gui-netlog-empty = В этой сессии пока нет записанных подключений прокси.
+gui-netlog-block = Заблокировать
+gui-netlog-unblock = Разблокировать
+gui-netlog-blocked-list = Заблокированные хосты ({ $count }):
+gui-updater-manual-note = Обновления строго по кнопке из релизов Vladislav290/veilcord с проверкой SHA-256 и автоматическим откатом. Фоновых проверок нет.
+gui-plugin-conflicts-title = Предупреждение о конфликте плагинов ({ $count })

@@ -9,13 +9,16 @@ pub mod atomic;
 pub mod client_link;
 pub mod etf;
 pub mod message_facts;
+pub mod metadata_scrubber;
 pub mod modal;
 pub mod plugin;
 pub mod portable;
+pub mod power_tools;
 pub mod privacy;
 pub mod route;
 pub mod stall;
 mod val;
+pub mod vault;
 pub mod veiltunnel;
 pub mod verbose;
 

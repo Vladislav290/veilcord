@@ -5,6 +5,8 @@
 
 use crate::veiltunnel::TunnelMode;
 use serde::{Deserialize, Serialize};
+use std::collections::{BTreeSet, VecDeque};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 /// Placeholder used when a Discord token is scrubbed from text.
 pub const REDACTED_TOKEN: &str = "[REDACTED_TOKEN]";
@@ -331,6 +333,14 @@ pub struct PrivacySettings {
     pub performance_mode: bool,
     /// Respect reduced-motion preference in Veilcord's Material 3 UI transitions.
     pub reduced_motion: bool,
+    /// Strip EXIF/GPS/XMP/comment/user-data metadata from outgoing photo/video uploads.
+    pub scrub_upload_metadata: bool,
+    /// Global hotkey string for the Panic button (e.g. `Ctrl+Shift+Alt+P`).
+    pub panic_hotkey: String,
+    /// Screen-share hide mode: redacts DMs, server names, emails, and private channels.
+    pub screen_share_hide: bool,
+    /// User-defined hosts blocked at the local proxy layer (from Network Log Block button).
+    pub blocked_hosts: Vec<String>,
 }
 
 impl Default for PrivacySettings {
@@ -351,6 +361,10 @@ impl PrivacySettings {
                 hide_nitro_clutter: true,
                 performance_mode: false,
                 reduced_motion: false,
+                scrub_upload_metadata: true,
+                panic_hotkey: "Ctrl+Shift+Alt+P".to_string(),
+                screen_share_hide: false,
+                blocked_hosts: Vec::new(),
             },
             PrivacyPreset::Private => Self {
                 block_stream_previews: true,
@@ -361,6 +375,10 @@ impl PrivacySettings {
                 hide_nitro_clutter: true,
                 performance_mode: false,
                 reduced_motion: false,
+                scrub_upload_metadata: true,
+                panic_hotkey: "Ctrl+Shift+Alt+P".to_string(),
+                screen_share_hide: false,
+                blocked_hosts: Vec::new(),
             },
             PrivacyPreset::Maximum => Self {
                 block_stream_previews: true,
@@ -371,6 +389,10 @@ impl PrivacySettings {
                 hide_nitro_clutter: true,
                 performance_mode: true,
                 reduced_motion: true,
+                scrub_upload_metadata: true,
+                panic_hotkey: "Ctrl+Shift+Alt+P".to_string(),
+                screen_share_hide: false,
+                blocked_hosts: Vec::new(),
             },
         }
     }
@@ -480,6 +502,225 @@ pub fn diff_settings(current: &PrivacySettings, target: &PrivacySettings) -> Vec
         .collect()
 }
 
+// ---------------------------------------------------------------------------
+// Panic Button Hotkey & Screen-Share Hide Mode
+// ---------------------------------------------------------------------------
+
+/// Runtime state for Veilcord's Panic hotkey and Screen-Share Hide mode.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PanicState {
+    pub panic_active: bool,
+    pub screen_share_hide: bool,
+    pub hotkey: String,
+}
+
+impl PanicState {
+    pub fn from_settings(settings: &PrivacySettings) -> Self {
+        Self {
+            panic_active: false,
+            screen_share_hide: settings.screen_share_hide,
+            hotkey: settings.panic_hotkey.clone(),
+        }
+    }
+
+    /// Toggles the Panic button state and returns the new active status.
+    pub fn toggle_panic(&mut self) -> bool {
+        self.panic_active = !self.panic_active;
+        self.panic_active
+    }
+
+    /// Returns `true` when either Panic mode or Screen-Share Hide mode is active.
+    pub fn is_masking_active(&self) -> bool {
+        self.panic_active || self.screen_share_hide
+    }
+}
+
+/// Redaction helper for DMs, server names, emails, and private channels when Panic or
+/// Screen-Share Hide is active.
+pub struct ScreenShareMask;
+
+impl ScreenShareMask {
+    pub fn mask_dm_name(name: &str, active: bool) -> String {
+        if !active {
+            return name.to_string();
+        }
+        "[Hidden DM]".to_string()
+    }
+
+    pub fn mask_server_name(name: &str, active: bool) -> String {
+        if !active {
+            return name.to_string();
+        }
+        "[Hidden Server]".to_string()
+    }
+
+    pub fn mask_private_channel(name: &str, active: bool) -> String {
+        if !active {
+            return name.to_string();
+        }
+        "[private-channel]".to_string()
+    }
+
+    /// Masks email addresses in text (e.g. `alice@example.com` -> `[redacted-email]`).
+    pub fn mask_emails(text: &str, active: bool) -> String {
+        if !active {
+            return text.to_string();
+        }
+        let mut out = Vec::new();
+        for token in text.split_whitespace() {
+            if let Some((local, domain)) = token.split_once('@')
+                && !local.is_empty()
+                && domain.contains('.')
+                && domain.len() >= 3
+            {
+                out.push("[redacted-email]");
+            } else {
+                out.push(token);
+            }
+        }
+        out.join(" ")
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Interactive Network Log (thread-safe ring buffer + runtime block list)
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum NetworkStatus {
+    Allowed,
+    Blocked,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NetworkLogEntry {
+    pub timestamp_unix: u64,
+    pub host: String,
+    pub method: String,
+    pub path: String,
+    pub status: NetworkStatus,
+    pub reason: Option<String>,
+}
+
+#[derive(Debug)]
+struct NetworkLogInner {
+    capacity: usize,
+    entries: VecDeque<NetworkLogEntry>,
+    blocked_hosts: BTreeSet<String>,
+}
+
+/// Thread-safe ring buffer of recent proxy/gateway network activity with runtime host blocking.
+#[derive(Clone, Debug)]
+pub struct NetworkLog {
+    inner: Arc<Mutex<NetworkLogInner>>,
+}
+
+impl NetworkLog {
+    pub fn new(capacity: usize) -> Self {
+        Self {
+            inner: Arc::new(Mutex::new(NetworkLogInner {
+                capacity: capacity.max(1),
+                entries: VecDeque::with_capacity(capacity.min(256)),
+                blocked_hosts: BTreeSet::new(),
+            })),
+        }
+    }
+
+    pub fn record(
+        &self,
+        host: impl Into<String>,
+        method: impl Into<String>,
+        path: impl Into<String>,
+        status: NetworkStatus,
+        reason: Option<String>,
+    ) {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let mut guard = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+        if guard.entries.len() >= guard.capacity {
+            guard.entries.pop_front();
+        }
+        guard.entries.push_back(NetworkLogEntry {
+            timestamp_unix: now,
+            host: host.into().to_ascii_lowercase(),
+            method: method.into(),
+            path: path.into(),
+            status,
+            reason,
+        });
+    }
+
+    /// Returns up to `limit` most recent entries (newest first).
+    pub fn recent(&self, limit: usize) -> Vec<NetworkLogEntry> {
+        let guard = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+        guard.entries.iter().rev().take(limit).cloned().collect()
+    }
+
+    pub fn clear(&self) {
+        let mut guard = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+        guard.entries.clear();
+    }
+
+    pub fn block_host(&self, host: &str) -> bool {
+        let clean = normalize_host(host);
+        if clean.is_empty() {
+            return false;
+        }
+        let mut guard = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+        guard.blocked_hosts.insert(clean)
+    }
+
+    pub fn unblock_host(&self, host: &str) -> bool {
+        let clean = normalize_host(host);
+        let mut guard = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+        guard.blocked_hosts.remove(&clean)
+    }
+
+    pub fn is_host_blocked(&self, host: &str) -> bool {
+        let clean = normalize_host(host);
+        let guard = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+        guard
+            .blocked_hosts
+            .iter()
+            .any(|b| clean == *b || clean.ends_with(&format!(".{b}")))
+    }
+
+    pub fn blocked_hosts(&self) -> Vec<String> {
+        let guard = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+        guard.blocked_hosts.iter().cloned().collect()
+    }
+}
+
+fn normalize_host(host: &str) -> String {
+    host.trim()
+        .split(':')
+        .next()
+        .unwrap_or("")
+        .trim_end_matches('.')
+        .to_ascii_lowercase()
+}
+
+/// Checks if `host` matches any entry in a user-configured `blocked_hosts` list.
+pub fn is_host_in_blocklist(host: &str, blocked_hosts: &[String]) -> bool {
+    let clean = normalize_host(host);
+    if clean.is_empty() {
+        return false;
+    }
+    blocked_hosts.iter().any(|entry| {
+        let b = normalize_host(entry);
+        !b.is_empty() && (clean == b || clean.ends_with(&format!(".{b}")))
+    })
+}
+
+/// Process-wide shared Network Log ring buffer (capacity 512).
+pub fn global_network_log() -> &'static NetworkLog {
+    static LOG: OnceLock<NetworkLog> = OnceLock::new();
+    LOG.get_or_init(|| NetworkLog::new(512))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -584,5 +825,100 @@ mod tests {
             preset_bundle(PrivacyPreset::Maximum).recommended_tunnel,
             TunnelMode::Tor
         );
+    }
+
+    #[test]
+    fn panic_state_and_screen_share_mask_redact_sensitive_ui() {
+        let mut settings = PrivacySettings::default();
+        assert_eq!(settings.panic_hotkey, "Ctrl+Shift+Alt+P");
+        assert!(!settings.screen_share_hide);
+        assert!(settings.scrub_upload_metadata);
+
+        let mut panic = PanicState::from_settings(&settings);
+        assert!(!panic.is_masking_active());
+        assert_eq!(
+            ScreenShareMask::mask_dm_name("Alice", panic.is_masking_active()),
+            "Alice"
+        );
+
+        assert!(panic.toggle_panic());
+        assert!(panic.is_masking_active());
+        assert_eq!(
+            ScreenShareMask::mask_dm_name("Alice", panic.is_masking_active()),
+            "[Hidden DM]"
+        );
+        assert_eq!(
+            ScreenShareMask::mask_server_name("Private Guild", true),
+            "[Hidden Server]"
+        );
+        assert_eq!(
+            ScreenShareMask::mask_private_channel("secrets", true),
+            "[private-channel]"
+        );
+        assert_eq!(
+            ScreenShareMask::mask_emails("Contact user@example.com today", true),
+            "Contact [redacted-email] today"
+        );
+
+        assert!(!panic.toggle_panic());
+        settings.screen_share_hide = true;
+        let panic2 = PanicState::from_settings(&settings);
+        assert!(panic2.is_masking_active());
+    }
+
+    #[test]
+    fn network_log_ring_buffer_and_blocklist_work() {
+        let log = NetworkLog::new(3);
+        log.record(
+            "discord.com",
+            "GET",
+            "/api/v9/users/@me",
+            NetworkStatus::Allowed,
+            None,
+        );
+        log.record(
+            "sentry.io",
+            "POST",
+            "/api/1/envelope",
+            NetworkStatus::Blocked,
+            Some("telemetry".into()),
+        );
+        log.record(
+            "cdn.discordapp.com",
+            "GET",
+            "/a.png",
+            NetworkStatus::Allowed,
+            None,
+        );
+        log.record(
+            "tracker.example.com",
+            "POST",
+            "/ping",
+            NetworkStatus::Blocked,
+            Some("user".into()),
+        );
+
+        // Ring buffer capacity = 3 -> oldest dropped, newest first
+        let recent = log.recent(10);
+        assert_eq!(recent.len(), 3);
+        assert_eq!(recent[0].host, "tracker.example.com");
+        assert_eq!(recent[2].host, "sentry.io");
+
+        assert!(log.block_host("tracker.example.com"));
+        assert!(log.is_host_blocked("tracker.example.com"));
+        assert!(log.is_host_blocked("sub.tracker.example.com:443"));
+        assert!(!log.is_host_blocked("discord.com"));
+
+        assert!(log.unblock_host("tracker.example.com"));
+        assert!(!log.is_host_blocked("tracker.example.com"));
+
+        assert!(is_host_in_blocklist(
+            "sub.ads.example.net:443",
+            &["ads.example.net".into()]
+        ));
+        assert!(!is_host_in_blocklist(
+            "discord.com",
+            &["ads.example.net".into()]
+        ));
     }
 }

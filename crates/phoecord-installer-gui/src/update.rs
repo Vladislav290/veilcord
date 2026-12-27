@@ -204,3 +204,81 @@ pub fn check_in_background(backend: &Backend) {
             Ok(Checked::Manual { version, page }) => {
                 Some(Msg::Update(Note::Manual { version, page }))
             }
+            // A failed check is not worth a toast: it is kept in `state.json` (`error`), which
+            // the Settings line shows.
+            Ok(_) | Err(_) => None,
+        }
+    });
+}
+
+/// The last update error kept in `state.json`, for the Settings line.
+pub fn last_error(mode: &Mode) -> Option<String> {
+    if mode.is_dry() {
+        return None;
+    }
+    let fetch = HttpFetch;
+    Updater::system(&mode.paths().data, &proxy_exe(), &fetch)
+        .state()
+        .error
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use phoecord_installer::update::Pending;
+
+    fn pending(v: &str) -> Pending {
+        Pending {
+            version: v.into(),
+            from: String::new(),
+            file: String::new(),
+            sha256: String::new(),
+            page: String::new(),
+            attempts: 0,
+        }
+    }
+
+    #[test]
+    fn a_forced_check_maps_to_what_the_button_shows() {
+        assert_eq!(
+            check_state(Ok(Checked::UpToDate), "1.0.3"),
+            CheckState::UpToDate("1.0.3".into())
+        );
+        assert_eq!(
+            check_state(Ok(Checked::NotDue), "1.0.3"),
+            CheckState::UpToDate("1.0.3".into())
+        );
+        assert_eq!(
+            check_state(Ok(Checked::Ready(pending("1.0.4"))), "1.0.3"),
+            CheckState::Available("1.0.4".into())
+        );
+        assert_eq!(
+            check_state(Ok(Checked::Portable), "1.0.3"),
+            CheckState::Portable
+        );
+        assert_eq!(
+            check_state(
+                Ok(Checked::Manual {
+                    version: "1.0.4".into(),
+                    page: "https://x".into()
+                }),
+                "1.0.3"
+            ),
+            CheckState::Manual {
+                version: "1.0.4".into(),
+                page: "https://x".into()
+            }
+        );
+        assert_eq!(
+            check_state(Err("offline".into()), "1.0.3"),
+            CheckState::Failed("offline".into())
+        );
+    }
+
+    #[test]
+    fn only_checking_blocks_the_button() {
+        assert!(CheckState::Checking.is_checking());
+        assert!(!CheckState::Idle.is_checking());
+        assert!(!CheckState::Failed("x".into()).is_checking());
+    }
+}

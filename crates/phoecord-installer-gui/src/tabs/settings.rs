@@ -166,6 +166,91 @@ impl App {
                 let _ = c.set_enabled("no_animations", v);
                 let _ = c.set_enabled("no_typing_animation", v);
             });
+            toggle_row(
+                "gui-privacy-scrub-metadata",
+                p.scrub_upload_metadata,
+                |c, v| {
+                    c.privacy.scrub_upload_metadata = v;
+                },
+            );
+            toggle_row(
+                "gui-privacy-screen-share-hide",
+                p.screen_share_hide,
+                |c, v| {
+                    c.privacy.screen_share_hide = v;
+                },
+            );
+            widgets::caption(
+                ui,
+                app.tr
+                    .f("gui-privacy-panic-hotkey", &[("hotkey", &p.panic_hotkey)]),
+            );
+        });
+
+        // Interactive Network Log with Block / Unblock controls.
+        let t = self.tr.t("gui-netlog-title");
+        let h = self.tr.t("gui-netlog-hint");
+        self.setting(ui, &t, &h, |app, ui| {
+            use phoecord_core::privacy::{NetworkStatus, global_network_log};
+            let recent = global_network_log().recent(8);
+            if recent.is_empty() {
+                widgets::caption(ui, app.tr.t("gui-netlog-empty"));
+            } else {
+                let block_lbl = app.tr.t("gui-netlog-block");
+                for entry in recent {
+                    ui.horizontal(|ui| {
+                        let tag = match entry.status {
+                            NetworkStatus::Allowed => "OK",
+                            NetworkStatus::Blocked => "BLOCKED",
+                        };
+                        widgets::caption(
+                            ui,
+                            format!("[{tag}] {} {} {}", entry.method, entry.host, entry.path),
+                        );
+                        if entry.status == NetworkStatus::Allowed
+                            && Button::new(&block_lbl, Kind::Ghost).show(ui).clicked()
+                        {
+                            let host = entry.host.clone();
+                            global_network_log().block_host(&host);
+                            let _ = app.save_config(|c| {
+                                if !c
+                                    .privacy
+                                    .blocked_hosts
+                                    .iter()
+                                    .any(|h| h.eq_ignore_ascii_case(&host))
+                                {
+                                    c.privacy.blocked_hosts.push(host.clone());
+                                }
+                            });
+                        }
+                    });
+                }
+            }
+            let blocked = app.config.privacy.blocked_hosts.clone();
+            if !blocked.is_empty() {
+                ui.add_space(theme::S2);
+                widgets::caption(
+                    ui,
+                    app.tr.f(
+                        "gui-netlog-blocked-list",
+                        &[("count", &blocked.len().to_string())],
+                    ),
+                );
+                let unblock_lbl = app.tr.t("gui-netlog-unblock");
+                for host in blocked {
+                    ui.horizontal(|ui| {
+                        widgets::body(ui, &host);
+                        if Button::new(&unblock_lbl, Kind::Ghost).show(ui).clicked() {
+                            global_network_log().unblock_host(&host);
+                            let _ = app.save_config(|c| {
+                                c.privacy
+                                    .blocked_hosts
+                                    .retain(|h| !h.eq_ignore_ascii_case(&host));
+                            });
+                        }
+                    });
+                }
+            }
         });
 
         // VeilTunnel (Tor / WireGuard + WebRTC UDP leak protection).
@@ -396,6 +481,8 @@ impl App {
                 _ => None,
             };
             widgets::caption(ui, checked.as_deref().unwrap_or(&line));
+            ui.add_space(theme::S1);
+            widgets::caption(ui, app.tr.t("gui-updater-manual-note"));
             ui.add_space(theme::S1);
             let label = app.tr.t("gui-settings-update-check");
             if Button::new(&label, Kind::Secondary)

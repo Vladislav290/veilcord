@@ -285,7 +285,21 @@ async fn forward(
             }
             full(b)
         }
-        (_, _, Some(b), _) => full(b),
+        (_, _, Some(b), _) => {
+            let ct = parts
+                .headers
+                .get(header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or("");
+            if let Some(scrubbed) = crate::privacy_guard::scrub_upload_body(&app.cfg(), ct, &b) {
+                parts
+                    .headers
+                    .insert(header::CONTENT_LENGTH, HeaderValue::from(scrubbed.len()));
+                full(Bytes::from(scrubbed))
+            } else {
+                full(b)
+            }
+        }
         (_, _, None, Some(s)) => incoming(s),
         _ => empty(),
     };

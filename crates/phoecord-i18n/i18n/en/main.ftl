@@ -2267,3 +2267,16 @@ gui-veiltunnel-tor = Tor (SOCKS5)
 gui-veiltunnel-wg = WireGuard (TUN)
 gui-veiltunnel-block-udp = Block voice UDP / *.discord.media in Tor mode (prevent WebRTC IP leak)
 gui-veiltunnel-killswitch = Enable Windows Firewall kill switch for Discord.exe
+
+# Veilcord Stage 3 Privacy & Power-User Controls
+gui-privacy-scrub-metadata = Strip EXIF, GPS, and camera metadata from uploaded photos and videos
+gui-privacy-screen-share-hide = Screen-share hide mode (mask DMs, servers, emails, and private channels)
+gui-privacy-panic-hotkey = Panic button hotkey: { $hotkey }
+gui-netlog-title = Interactive Network Log & Host Blocker
+gui-netlog-hint = Recent proxy connections recorded locally in memory. Click Block to add a host to your local blocklist.
+gui-netlog-empty = No recent proxy connections recorded in this session yet.
+gui-netlog-block = Block
+gui-netlog-unblock = Unblock
+gui-netlog-blocked-list = Blocked hosts ({ $count }):
+gui-updater-manual-note = Manual button-only updates from Vladislav290/veilcord Releases with SHA-256 verification and automatic rollback. No background polling.
+gui-plugin-conflicts-title = Plugin conflict warning ({ $count })

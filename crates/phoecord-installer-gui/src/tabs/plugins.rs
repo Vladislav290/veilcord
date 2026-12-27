@@ -25,6 +25,34 @@ impl App {
     pub(crate) fn plugins_tab(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         widgets::h1(ui, self.tr.t("gui-plugins-title"));
+        {
+            let enabled_ids: Vec<&str> = self
+                .config
+                .plugins
+                .keys()
+                .filter(|id| self.config.is_enabled(id))
+                .map(String::as_str)
+                .collect();
+            let conflicts = phoecord_core::power_tools::detect_plugin_conflicts(enabled_ids);
+            if !conflicts.is_empty() {
+                ui.add_space(theme::S2);
+                let col = Tone::Warn.colors().0;
+                widgets::text(
+                    ui,
+                    self.tr.f(
+                        "gui-plugin-conflicts-title",
+                        &[("count", &conflicts.len().to_string())],
+                    ),
+                    theme::semibold(theme::T_CAPTION),
+                    col,
+                );
+                let is_ru = self.tr.lang().starts_with("ru");
+                for c in conflicts {
+                    let msg = if is_ru { c.reason_ru } else { c.reason_en };
+                    widgets::caption(ui, format!("• {} ↔ {}: {}", c.plugin_a, c.plugin_b, msg));
+                }
+            }
+        }
         ui.add_space(theme::S1);
         ui.scope(|ui| {
             ui.set_max_width(560.0f32.min(ui.available_width()));
