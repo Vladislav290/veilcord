@@ -107,7 +107,7 @@ pub fn get(url: &str, most: u64) -> Result<Vec<u8>, LinkError> {
         .timeout_global(Some(TIME))
         .max_redirects(REDIRECTS)
         .proxy(None)
-        .user_agent("PhoeCord")
+        .user_agent("Veilcord")
         .accept_encoding("identity")
         .build();
     let agent = ureq::Agent::with_parts(config, DefaultConnector::default(), Public::default());

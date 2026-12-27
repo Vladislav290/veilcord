@@ -87,7 +87,7 @@ impl App {
         if !crate::splash::mark_in_flight(&ctx) {
             theme::paint_mark(&p, mark);
         }
-        let name = p.layout_no_wrap("PhoeCord".into(), theme::semibold(16.0), color::TEXT);
+        let name = p.layout_no_wrap("Veilcord".into(), theme::semibold(16.0), color::TEXT);
         let name_right = mark.right() + 10.0 + name.size().x;
         let cy = mark.center().y;
         let narrow = full.width() < 560.0;

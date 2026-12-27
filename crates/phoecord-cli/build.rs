@@ -22,8 +22,8 @@ fn main() {
     let mut res = winresource::WindowsResource::new();
     res.set_icon(ICON)
         .set_manifest(MANIFEST)
-        .set("ProductName", "PhoeCord")
-        .set("FileDescription", "PhoeCord proxy")
+        .set("ProductName", "Veilcord")
+        .set("FileDescription", "Veilcord proxy")
         .set(
             "LegalCopyright",
             "Copyright (C) 2026 Cheterin Group. GPL-3.0-or-later.",

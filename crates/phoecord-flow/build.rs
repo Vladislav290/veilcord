@@ -24,8 +24,8 @@ fn main() {
     }
     let mut res = winresource::WindowsResource::new();
     res.set_icon(ICON)
-        .set("ProductName", "PhoeCord")
-        .set("FileDescription", "PhoeCord Flow")
+        .set("ProductName", "Veilcord")
+        .set("FileDescription", "Veilcord Flow")
         .set("CompanyName", "Cheterin Group")
         .set("InternalName", "phoecord-flow")
         .set("OriginalFilename", "phoecord-flow.exe")

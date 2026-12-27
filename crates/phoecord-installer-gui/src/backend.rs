@@ -671,7 +671,7 @@ impl Backend {
                 let env = b.mode.env()?;
                 if env.skip_host_write("uninstall (nothing was installed on this PC)") {
                     anyhow::bail!(
-                        "portable mode: nothing was installed on this PC; delete the PhoeCord Portable folder to remove it"
+                        "portable mode: nothing was installed on this PC; delete the Veilcord Portable folder to remove it"
                     );
                 }
                 let sys = b.mode.system();

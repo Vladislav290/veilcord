@@ -76,7 +76,7 @@ fn main() -> eframe::Result<()> {
         ..Default::default()
     };
     eframe::run_native(
-        "PhoeCord",
+        "Veilcord",
         options,
         Box::new(move |cc| Ok(Box::new(app::App::new(cc, mode, notes)))),
     )

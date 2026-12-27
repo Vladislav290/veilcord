@@ -871,7 +871,7 @@ mod tests {
         hook.after(&call_on(&mut out));
         assert_eq!(
             texts(&take()),
-            ["PhoeCord", "На этой сборке Discord отключена 1 функция."]
+            ["Veilcord", "На этой сборке Discord отключена 1 функция."]
         );
     }
 

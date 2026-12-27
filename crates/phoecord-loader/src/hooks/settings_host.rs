@@ -1078,7 +1078,7 @@ impl Host {
         let tr = self.strings();
         let ui = packages::localized(&tr);
         let title = tr.t("phoenix-backup-export-pick");
-        let kind = ("PhoeCord backup", "*.toml");
+        let kind = ("Veilcord backup", "*.toml");
         let Some(path) = file_dialog::save(&title, kind, backup::FILE_NAME, "toml") else {
             return;
         };
@@ -1101,7 +1101,7 @@ impl Host {
     fn pick_backup(&self) {
         let tr = self.strings();
         let title = tr.t("phoenix-backup-import-pick");
-        let Some(path) = file_dialog::open(&title, ("PhoeCord backup", "*.toml")) else {
+        let Some(path) = file_dialog::open(&title, ("Veilcord backup", "*.toml")) else {
             return;
         };
         let plan = self.config_as_saved().and_then(|config| {
@@ -1199,7 +1199,7 @@ impl Host {
     fn install(&self) {
         let tr = self.strings();
         let title = tr.t("phoenix-settings-install-pick");
-        let kind = ("PhoeCord package", "*.zip;*.js;plugin.toml;plugin.wasm");
+        let kind = ("Veilcord package", "*.zip;*.js;plugin.toml;plugin.wasm");
         let Some(path) = file_dialog::open(&title, kind) else {
             return;
         };
@@ -1215,7 +1215,7 @@ impl Host {
         let first_js = move || {
             let overlay = crate::hooks::overlay::shared();
             let mut overlay = overlay.lock().unwrap_or_else(PoisonError::into_inner);
-            overlay.toast("PhoeCord", &checking);
+            overlay.toast("Veilcord", &checking);
         };
         let candidate = match packages::stage(&store, &path, first_js) {
             Ok(c) => c,

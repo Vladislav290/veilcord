@@ -702,7 +702,7 @@ impl App {
             p.text(
                 pos2(mark.right() + 10.0, mark.center().y),
                 Align2::LEFT_CENTER,
-                "PhoeCord",
+                "Veilcord",
                 theme::semibold(16.0),
                 color::TEXT,
             );

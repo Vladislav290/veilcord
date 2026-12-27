@@ -411,7 +411,7 @@ fn the_page_opens_switches_and_closes() {
     let page = s.java.kids(NAV)[2];
     assert_eq!(s.index(), 2);
     let title = s.java.prop(page, s.k.pane_title).unwrap();
-    assert_eq!(title.str(), Some("PhoeCord"));
+    assert_eq!(title.str(), Some("Veilcord"));
     let heights: Vec<_> = (s.java.views.range(FIRST_ID..))
         .filter(|(_, v)| v.1.get(&s.k.height) == Some(&Value::F64(99.0)))
         .collect();

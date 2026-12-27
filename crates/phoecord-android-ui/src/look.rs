@@ -10,7 +10,7 @@ use crate::keys::Keys;
 use crate::ops::{Op, Props, Value, edited, find};
 use crate::{Control, Plugin, Setting};
 
-const TITLE: &str = "PhoeCord";
+const TITLE: &str = "Veilcord";
 
 /// Pictures by their names in Discord's resources.
 const ICON_ENTRY: &str = "res://ic_mana_puzzle_piece";

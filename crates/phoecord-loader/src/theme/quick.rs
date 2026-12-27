@@ -61,7 +61,7 @@ pub fn over(theme: &Theme, css: &str, dir: Option<&Path>) -> (Theme, Vec<Problem
         return (theme.clone(), Vec::new());
     }
     std::panic::catch_unwind(|| laid_over(theme, css, dir)).unwrap_or_else(|_| {
-        let why = "PhoeCord could not read this CSS at all: it is left out".to_owned();
+        let why = "Veilcord could not read this CSS at all: it is left out".to_owned();
         (theme.clone(), vec![Problem { line: 0, why }])
     })
 }

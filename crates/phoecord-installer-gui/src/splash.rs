@@ -189,7 +189,7 @@ fn paint(p: &egui::Painter, screen: Rect, age: f32, since: f32) {
             c,
             70.0 + 40.0 * f,
             theme::fade(
-                Color32::from_rgb(0xFF, 0xE4, 0xD6),
+                Color32::from_rgb(0xE8, 0xDE, 0xFF),
                 0.45 * bloom * bloom * a,
             ),
         );
@@ -300,7 +300,7 @@ fn embers(p: &egui::Painter, c: Pos2, age: f32, alpha: f32) {
         let fade_in = (u / 0.12).min(1.0);
         let a = fade_in * (1.0 - u).powf(1.3) * alpha;
         let size = (1.4 + 2.8 * h(7)) * (1.0 - 0.55 * u);
-        let col = lerp(color::ROSE, Color32::from_rgb(0xFF, 0xD2, 0xB8), h(8));
+        let col = lerp(color::ROSE, Color32::from_rgb(0xCF, 0xC6, 0xF5), h(8));
         p.circle_filled(pos, size * 3.6, theme::fade(color::ACCENT_HOVER, 0.38 * a));
         p.circle_filled(pos, size, theme::fade(col, a));
     }

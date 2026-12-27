@@ -478,7 +478,7 @@ mod tests {
         stand_in::take();
         // Closed: the button alone, no switch under it.
         surface.after(&call(at));
-        assert_eq!(texts(), ["PhoeCord \u{25be}"]);
+        assert_eq!(texts(), ["Veilcord \u{25be}"]);
         assert!(switches::take().is_empty());
         assert_ne!(out, [0x11, 0x22, 0x33, 0]);
         // Open: the button points up and the plugin's switch is in the menu.
@@ -488,7 +488,7 @@ mod tests {
         let (mut surface, ..) = (surface, ());
         surface.memory = Out(at);
         surface.after(&call(at));
-        assert_eq!(texts(), ["PhoeCord \u{25b4}"]);
+        assert_eq!(texts(), ["Veilcord \u{25b4}"]);
         let rows: Vec<String> = switches::take().into_iter().map(|r| r.id).collect();
         assert_eq!(rows, ["phoecord-box-plugin-a"]);
         assert!(lines.lock().unwrap().is_empty());

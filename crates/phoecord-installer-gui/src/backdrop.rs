@@ -29,7 +29,7 @@ impl Light {
 /// The brightest the main light gets (alpha of [`color::ACCENT`]).
 const MAIN: f32 = 0.17;
 /// The deep counter-light on the opposite side.
-const DEEP: Color32 = Color32::from_rgb(0x4A, 0x08, 0x16);
+const DEEP: Color32 = Color32::from_rgb(0x28, 0x15, 0x52);
 const DEEP_A: f32 = 0.45;
 /// A small warm core inside the main light.
 const CORE: f32 = 0.06;

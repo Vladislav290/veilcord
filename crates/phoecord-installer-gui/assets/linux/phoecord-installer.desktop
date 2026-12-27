@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
-Name=PhoeCord
-Comment=Install, repair and remove PhoeCord and its plugins
-Comment[ru]=Установка, починка и удаление PhoeCord и его плагинов
+Name=Veilcord
+Comment=Install, repair and remove Veilcord and its plugins
+Comment[ru]=Установка, починка и удаление Veilcord и его плагинов
 Exec=phoecord-installer
 Icon=phoecord-installer
 Terminal=false

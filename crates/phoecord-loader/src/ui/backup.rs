@@ -353,8 +353,8 @@ pub fn export(
     let body = toml::to_string_pretty(&file).map_err(|e| BackupError::Io(e.to_string()))?;
     Ok(Exported {
         text: format!(
-            "# PhoeCord backup: plugin settings and switches, the theme, PhoeCord's own settings.\n\
-             # It holds no tokens or keys. Restore it on PhoeCord's Backup & Restore page.\n\n{body}"
+            "# Veilcord backup: plugin settings and switches, the theme, Veilcord's own settings.\n\
+             # It holds no tokens or keys. Restore it on Veilcord's Backup & Restore page.\n\n{body}"
         ),
         theme_left_out,
     })
