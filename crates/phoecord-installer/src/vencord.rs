@@ -521,17 +521,31 @@ mod tests {
     fn nothing_is_switched_off_and_other_keys_stay() {
         let mut cfg = Config::default();
         cfg.set_enabled("clear_urls", true).unwrap();
-        cfg.set_enabled("fake_nitro", false).unwrap();
-        cfg.set_plugin_setting("fake_nitro", "other", toml::Value::Integer(7))
+        cfg.set_enabled("message_logger", false).unwrap();
+        cfg.set_plugin_setting("message_logger", "other", toml::Value::Integer(7))
             .unwrap();
-        let t = r#"{"plugins":{"FakeNitro":{"enabled":true,"size":10},
+        let mut list = known(false);
+        list.push(Known {
+            id: "message_logger".into(),
+            name: "MessageLogger".into(),
+            vencord: Some("MessageLogger".into()),
+            on: false,
+            settings: vec![spec("size", SettingKind::Number, Val::Int(48))],
+        });
+        let t = r#"{"plugins":{"MessageLogger":{"enabled":true,"size":10},
             "ClearURLs":{"enabled":false}}}"#;
-        let i = import(t, &known(false)).unwrap();
+        let i = import(t, &list).unwrap();
         apply(&mut cfg, &i).unwrap();
-        assert!(cfg.is_enabled("fake_nitro"));
+        assert!(cfg.is_enabled("message_logger"));
         assert!(cfg.is_enabled("clear_urls"));
-        assert_eq!(cfg.plugins["fake_nitro"]["other"], toml::Value::Integer(7));
-        assert_eq!(cfg.plugins["fake_nitro"]["size"], toml::Value::Integer(10));
+        assert_eq!(
+            cfg.plugins["message_logger"]["other"],
+            toml::Value::Integer(7)
+        );
+        assert_eq!(
+            cfg.plugins["message_logger"]["size"],
+            toml::Value::Integer(10)
+        );
     }
 
     #[test]

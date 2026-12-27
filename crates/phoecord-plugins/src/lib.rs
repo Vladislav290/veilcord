@@ -4762,7 +4762,6 @@ fn build(observer: bool) -> Vec<Box<dyn Plugin>> {
     let typing_indicator = typing_indicator::TypingIndicator::builtin();
     let typing_indicator_command = typing_indicator.command();
     let user_voice_show = user_voice_show::UserVoiceShow::builtin();
-    let user_voice_show_command = user_voice_show.command();
     let keyword_notify = keyword_notify::KeywordNotify::new();
     let keyword_notify_command = keyword_notify.command();
     let member_count = member_count::MemberCount::builtin();
@@ -4793,9 +4792,7 @@ fn build(observer: bool) -> Vec<Box<dyn Plugin>> {
     // combined in `history::refill` (follow-up of PR #295, ruling 2026-12-05).
     let (no_blocked_messages, block_keywords) = history::filters();
     let fake_deafen = fake_deafen::FakeDeafen::new();
-    let fake_deafen_command = fake_deafen.command();
     let follow_user = follow_user::FollowUser::new();
-    let follow_user_commands = follow_user.commands();
     let anti_rickroll = anti_rickroll::AntiRickroll::new();
     let anti_rickroll_command = anti_rickroll.command();
     let voice_chat_utilities = voice_chat_utilities::VoiceChatUtilities::new();
@@ -4807,7 +4804,6 @@ fn build(observer: bool) -> Vec<Box<dyn Plugin>> {
     let silent_delete = silent_delete::SilentDelete::new();
     let silent_delete_commands = silent_delete.commands();
     let quest_master = quest_master::QuestMaster::new();
-    let quest_master_command = quest_master.command();
     // Stage 1.2.12 commands (off by default).
     let petpet = petpet::Petpet::new();
     let petpet_command = petpet.command();
@@ -5111,7 +5107,6 @@ fn build(observer: bool) -> Vec<Box<dyn Plugin>> {
         .with(read_all_notifications_command)
         .with(platform_indicators_command)
         .with(typing_indicator_command)
-        .with(user_voice_show_command)
         .with(member_count_command)
         .with(keyword_notify_command)
         .with(better_sessions_command)
@@ -5122,16 +5117,11 @@ fn build(observer: bool) -> Vec<Box<dyn Plugin>> {
         .with(timezone_db_command)
         .with(show_hidden_things_command)
         .with(experiments_command)
-        .with(fake_deafen_command)
         .with(anti_rickroll_command)
         .with(voice_chat_utilities_command)
         .with(rmcord_command)
-        .with(export_messages_command)
-        .with(quest_master_command);
+        .with(export_messages_command);
     for c in silent_delete_commands {
-        commands = commands.with(c);
-    }
-    for c in follow_user_commands {
         commands = commands.with(c);
     }
     commands = commands.with(unsuppress_embeds_command);

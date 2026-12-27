@@ -24,7 +24,7 @@ pub fn holding_plugins() -> bool {
 }
 
 /// Plugins that are on until the user switches them off. Everything else is off by default.
-pub const DEFAULT_ON: &[&str] = &["no_track", "global_badges"];
+pub const DEFAULT_ON: &[&str] = &["no_track", "hide_nitro_clutter"];
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
@@ -797,21 +797,21 @@ mod tests {
         let path = dir.join("config.toml");
         std::fs::write(
             &path,
-            "future = 7\nlanguage = \"ru\"\n[plugins.fake_nitro]\nemoji_size = 64\n[other]\nx = 1\n",
+            "future = 7\nlanguage = \"ru\"\n[plugins.clear_urls]\nemoji_size = 64\n[other]\nx = 1\n",
         )
         .unwrap();
         let mut c = Config::load_or_init(&path).unwrap();
         assert_eq!(c.language.as_deref(), Some("ru"));
-        c.set_enabled("fake_nitro", true).unwrap();
+        c.set_enabled("clear_urls", true).unwrap();
         c.save(&path).unwrap();
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(text.contains("future = 7"), "{text}");
         assert!(text.contains("[other]"), "{text}");
         assert!(text.contains("emoji_size = 64"), "{text}");
         let back = Config::load(&path).unwrap();
-        assert!(back.is_enabled("fake_nitro"));
+        assert!(back.is_enabled("clear_urls"));
         assert_eq!(
-            back.plugins["fake_nitro"]["emoji_size"].as_integer(),
+            back.plugins["clear_urls"]["emoji_size"].as_integer(),
             Some(64)
         );
     }

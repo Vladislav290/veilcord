@@ -765,7 +765,7 @@ fn no_plugin_panics_on_a_damaged_store() {
         bad
     });
     assert!(
-        keeping.into_inner() >= 8,
+        keeping.into_inner() >= 6,
         "the day fills no stores: this test checks nothing"
     );
 }
@@ -1010,7 +1010,6 @@ fn drawn(cast: Cast) -> Vec<(&'static str, String)> {
     use phoecord_plugins as p;
     let (guild, friend, other) = (cast.guild(), cast.friend(), cast.other());
     let names = p::names::shared_names();
-    let voice = p::user_voice_show::shared_voice();
     let show = p::platform_indicators::shared_presences();
     let all = |v: String| cast.anonymous(&v);
     vec![
@@ -1042,14 +1041,6 @@ fn drawn(cast: Cast) -> Vec<(&'static str, String)> {
             all(format!(
                 "{:?}",
                 p::mutual_group_dms::shared_groups().mutual(friend)
-            )),
-        ),
-        (
-            "the member's voice channel",
-            all(format!(
-                "{:?} {:?}",
-                voice.channel_of(other),
-                voice.badge_of(other)
             )),
         ),
         (

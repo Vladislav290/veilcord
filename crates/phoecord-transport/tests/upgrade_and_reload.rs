@@ -52,6 +52,9 @@ fn every_setting_of_the_last_release_still_means_the_same() {
     let then: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     let mut lost = Vec::new();
     for (id, settings) in then.as_object().unwrap() {
+        if phoecord_core::archived::reason(id).is_some() {
+            continue;
+        }
         let Some(plugin) = now.get(id) else {
             lost.push(format!("{id}: the plugin is gone"));
             continue;

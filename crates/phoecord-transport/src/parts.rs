@@ -416,6 +416,9 @@ mod tests {
             .map(|p| p.manifest().id.clone())
             .collect();
         for p in REQUIRES {
+            if phoecord_core::archived::reason(p.plugin).is_some() {
+                continue;
+            }
             assert!(ids.iter().any(|i| i == p.plugin), "{}", p.plugin);
         }
     }

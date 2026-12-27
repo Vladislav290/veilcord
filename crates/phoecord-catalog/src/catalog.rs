@@ -6,23 +6,31 @@ use crate::net;
 use crate::store::{self, Candidate, Error, Store, Verify};
 use sha2::{Digest, Sha256};
 
-/// The index in the PhoeCord repository, as served from `main`.
-pub const DEFAULT_URL: &str =
-    "https://raw.githubusercontent.com/Nanda070/phoecord/main/catalog/plugins.json";
+/// Remote plugin catalog is disabled by default in Veilcord so zero third-party requests are made
+/// unless the user explicitly configures a catalog URL via `VEILCORD_CATALOG_URL` or `PHOECORD_CATALOG_URL`.
+pub const DEFAULT_URL: &str = "";
 /// Overrides [`DEFAULT_URL`] (a mirror, or a test server). Plain `http://` is accepted only for
 /// this computer.
 pub const URL_ENV: &str = "PHOECORD_CATALOG_URL";
+/// Veilcord-specific override for [`DEFAULT_URL`].
+pub const VEILCORD_URL_ENV: &str = "VEILCORD_CATALOG_URL";
 
-/// The index URL to use: `PHOECORD_CATALOG_URL`, else [`DEFAULT_URL`].
+/// The index URL to use: `VEILCORD_CATALOG_URL`, else `PHOECORD_CATALOG_URL`, else [`DEFAULT_URL`] (empty = disabled).
 pub fn index_url() -> String {
-    std::env::var(URL_ENV)
+    std::env::var(VEILCORD_URL_ENV)
         .ok()
         .filter(|u| !u.trim().is_empty())
+        .or_else(|| std::env::var(URL_ENV).ok().filter(|u| !u.trim().is_empty()))
         .unwrap_or_else(|| DEFAULT_URL.to_string())
 }
 
 /// Fetch and validate the index at `url`.
 pub fn fetch_index(url: &str) -> Result<Index, Error> {
+    if url.trim().is_empty() {
+        return Err(Error::Index(
+            "remote plugin catalog is disabled by default in Veilcord".into(),
+        ));
+    }
     let bytes = net::get(url, MAX_INDEX_BYTES, true)?;
     let text = std::str::from_utf8(&bytes).map_err(|_| Error::Index("not UTF-8 text".into()))?;
     Index::parse(text).map_err(Error::Index)
@@ -241,6 +249,13 @@ mod tests {
             stage_entry(&s, &entry(&big), &ok).unwrap_err(),
             Error::TooBig
         );
+    }
+
+    #[test]
+    fn remote_catalog_is_disabled_by_default() {
+        assert!(DEFAULT_URL.is_empty());
+        assert!(matches!(fetch_index(""), Err(Error::Index(_))));
+        assert!(matches!(fetch_index("   "), Err(Error::Index(_))));
     }
 
     #[test]
