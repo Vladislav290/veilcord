@@ -15,7 +15,7 @@ use phoecord_installer::system::Os;
 /// Flowseal's collection, whose strategies and fakes this is built on.
 const FLOWSEAL: &str = "https://github.com/Flowseal/zapret-discord-youtube";
 /// How often the status file is read while the tab is open, in seconds.
-const EVERY: f64 = 1.0;
+const EVERY: f64 = 2.0;
 
 /// The tab's own state.
 #[derive(Default)]

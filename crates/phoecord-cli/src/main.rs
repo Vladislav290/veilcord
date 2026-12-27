@@ -861,7 +861,15 @@ fn language(paths: &Paths, flag: Option<&str>) -> Resolved {
 }
 
 fn runtime() -> Result<tokio::runtime::Runtime> {
-    Ok(tokio::runtime::Runtime::new()?)
+    let workers = std::thread::available_parallelism()
+        .map(|n| n.get().clamp(2, 4))
+        .unwrap_or(2);
+    Ok(tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(workers)
+        .max_blocking_threads(16)
+        .thread_name("veilcord-proxy")
+        .enable_all()
+        .build()?)
 }
 
 /// The warning for `run` and `launch` when the CA they load is not in the OS trust stores.
@@ -3298,7 +3306,7 @@ mod tests {
             cache_error: None,
         };
         let en = choice_line(&Localizer::new("en"), &choice);
-        assert!(en.contains("through the PhoeCord proxy"), "{en}");
+        assert!(en.contains("through the Veilcord proxy"), "{en}");
         assert!(en.contains("checked this build now"), "{en}");
         assert!(
             en.ends_with("not found: send: no outgoing send locator"),

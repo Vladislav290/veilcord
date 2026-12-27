@@ -66,7 +66,7 @@ pub fn check_state(r: Result<Checked, String>, current: &str) -> CheckState {
 /// The "Check for updates" button: ask GitHub now (ignoring the hourly limit) on a worker and
 /// download a newer release. The answer comes back as [`Msg::UpdateChecked`].
 pub fn check_now(backend: &Backend) {
-    let current_ver = update::current_version();
+    let current_ver = phoecord_installer::veil_updater::current_veilcord_version();
     let current = current_ver.to_string();
     if backend.mode.is_dry() {
         // `--dry-run` never touches the network.

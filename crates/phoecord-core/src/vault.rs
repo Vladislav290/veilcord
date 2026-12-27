@@ -120,6 +120,9 @@ impl DeletedMessageVault {
         }
     }
 
+    /// Maximum number of deleted messages retained in memory to bound RAM usage.
+    pub const MAX_RECORDS: usize = 500;
+
     /// Captures a deleted message only when the user explicitly opted in (`enabled == true`).
     /// Tokens inside message content are automatically redacted before storage.
     pub fn capture(&mut self, mut record: DeletedMessageRecord) -> bool {
@@ -127,6 +130,10 @@ impl DeletedMessageVault {
             return false;
         }
         record.content = crate::privacy::redact_tokens(&record.content);
+        if self.records.len() >= Self::MAX_RECORDS {
+            let drop_n = self.records.len() + 1 - Self::MAX_RECORDS;
+            self.records.drain(..drop_n);
+        }
         self.records.push(record);
         true
     }
@@ -345,5 +352,22 @@ mod tests {
         );
         let err = import_veilbackup(&evil_blob, "pw").unwrap_err();
         assert!(err.to_string().contains("forbidden token"), "{err}");
+    }
+
+    #[test]
+    fn bounds_deleted_message_records_to_max_capacity() {
+        let mut vault = DeletedMessageVault::new(true);
+        for i in 0..(DeletedMessageVault::MAX_RECORDS + 25) {
+            assert!(vault.capture(DeletedMessageRecord {
+                message_id: i.to_string(),
+                channel_id: "c1".into(),
+                author_id: "u1".into(),
+                author_name: "alice".into(),
+                content: format!("msg {i}"),
+                deleted_at_unix: i as u64,
+            }));
+        }
+        assert_eq!(vault.records.len(), DeletedMessageVault::MAX_RECORDS);
+        assert_eq!(vault.records[0].message_id, "25");
     }
 }

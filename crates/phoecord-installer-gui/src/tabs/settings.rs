@@ -445,7 +445,7 @@ impl App {
                 widgets::body(ui, label);
             });
             ui.add_space(theme::S1);
-            let version = phoecord_installer::update::current_version().to_string();
+            let version = phoecord_installer::veil_updater::VEILCORD_VERSION.to_string();
             let mut line = app
                 .tr
                 .f("gui-settings-update-version", &[("version", &version)]);
@@ -645,7 +645,7 @@ impl App {
         let (r, _) = ui.allocate_exact_size(vec2(56.0, 56.0), Sense::hover());
         theme::paint_mark(ui.painter(), r);
         ui.add_space(theme::S4);
-        widgets::h1(ui, "PhoeCord");
+        widgets::h1(ui, "Veilcord");
         widgets::muted(
             ui,
             self.tr.f(

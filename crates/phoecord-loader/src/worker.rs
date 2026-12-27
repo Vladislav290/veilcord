@@ -2064,7 +2064,7 @@ pub fn role_dots_surface(
 }
 
 /// How often MutualGroupDMs' list is read from the proxy's store.
-pub const GROUPS_EVERY: std::time::Duration = std::time::Duration::from_secs(2);
+pub const GROUPS_EVERY: std::time::Duration = std::time::Duration::from_secs(4);
 
 /// Re-reads MutualGroupDMs' group list (P.2): on the proxy transport the proxy's copy of the
 /// plugin fetches it (`GET /users/@me/channels`, since Phoenix's `READY` names no DM) and writes

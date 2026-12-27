@@ -621,7 +621,7 @@ impl NetworkLog {
         Self {
             inner: Arc::new(Mutex::new(NetworkLogInner {
                 capacity: capacity.max(1),
-                entries: VecDeque::with_capacity(capacity.min(256)),
+                entries: VecDeque::with_capacity(capacity.min(32)),
                 blocked_hosts: BTreeSet::new(),
             })),
         }
@@ -715,10 +715,10 @@ pub fn is_host_in_blocklist(host: &str, blocked_hosts: &[String]) -> bool {
     })
 }
 
-/// Process-wide shared Network Log ring buffer (capacity 512).
+/// Process-wide shared Network Log ring buffer (capacity 256).
 pub fn global_network_log() -> &'static NetworkLog {
     static LOG: OnceLock<NetworkLog> = OnceLock::new();
-    LOG.get_or_init(|| NetworkLog::new(512))
+    LOG.get_or_init(|| NetworkLog::new(256))
 }
 
 #[cfg(test)]

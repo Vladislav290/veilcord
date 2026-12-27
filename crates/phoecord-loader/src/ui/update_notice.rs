@@ -35,7 +35,7 @@ pub const RECHECK: Duration = Duration::from_secs(5 * 60);
 /// How often the file's modification time is looked at (a `stat`, no read). The running proxy or
 /// the launch's check writes the file when a download is done, and the toast follows within this
 /// (2026-12-13: it used to wait for the next [`RECHECK`], minutes after the download).
-pub const POLL: Duration = Duration::from_secs(2);
+pub const POLL: Duration = Duration::from_secs(5);
 /// The first read, after the client has drawn its window.
 pub const FIRST_READ: Duration = Duration::from_secs(8);
 

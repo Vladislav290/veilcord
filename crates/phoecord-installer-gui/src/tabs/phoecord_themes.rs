@@ -37,7 +37,7 @@ const MAIN_TOKENS: [&str; SWATCH_COUNT] = [
 
 /// How often the folder is read again while the tab is shown (a theme saved or applied in
 /// Discord shows up without a click).
-const REFRESH: Duration = Duration::from_secs(2);
+const REFRESH: Duration = Duration::from_secs(5);
 
 /// One theme, ready to draw.
 #[derive(Clone, Debug, PartialEq)]
@@ -75,11 +75,11 @@ pub fn credit(id: &str) -> Option<&'static str> {
         "dark-matter" => Some("Tropical and Hammock (MIT), without its picture"),
         "discord-plus" => Some("PlusInsta (MIT)"),
         "not-another-anime-theme" => Some("puckzxz (Unlicense), without its pictures"),
-        "default" | "light" | "high-contrast" => Some("PhoeCord"),
+        "default" | "light" | "high-contrast" => Some("Veilcord"),
         "veilcord-violet" | "veilcord-pitch-black" | "veilcord-midnight-slate" => Some("Veilcord"),
-        "cyberpunk" => Some("PhoeCord, after bielak's Cyberpunk 2077"),
+        "cyberpunk" => Some("Veilcord, after bielak's Cyberpunk 2077"),
         "modern-glass" | "modern-glass-light" => {
-            Some("PhoeCord, after Alexis Modern by AlexisJonsson and hxntxihero")
+            Some("Veilcord, after Alexis Modern by AlexisJonsson and hxntxihero")
         }
         _ => None,
     }

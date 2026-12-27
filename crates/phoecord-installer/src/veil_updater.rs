@@ -19,6 +19,14 @@ use std::fs;
 use std::io::{self, Read};
 use std::path::{Component, Path, PathBuf};
 
+/// Current Veilcord release version used by the Smart Updater.
+pub const VEILCORD_VERSION: &str = "1.0.0";
+
+/// Parsed current Veilcord release version.
+pub fn current_veilcord_version() -> Version {
+    Version::parse(VEILCORD_VERSION).expect("VEILCORD_VERSION is valid semver")
+}
+
 /// Veilcord never performs automatic background updates.
 pub const AUTO_UPDATE: bool = false;
 
@@ -56,7 +64,7 @@ pub struct UreqHttpClient;
 
 impl HttpClient for UreqHttpClient {
     fn get_bytes(&self, url: &str, max_bytes: usize) -> Result<Vec<u8>> {
-        let ua = format!("veilcord-updater/{}", env!("CARGO_PKG_VERSION"));
+        let ua = format!("veilcord-updater/{VEILCORD_VERSION}");
         let response = ureq::get(url)
             .header("User-Agent", &ua)
             .header("Accept", "application/vnd.github+json")

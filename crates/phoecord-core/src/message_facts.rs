@@ -62,7 +62,7 @@ pub fn bit_of(when: MenuWhen) -> Option<u16> {
 }
 
 /// The most messages kept; the oldest seen go first.
-pub const KEPT: usize = 20_000;
+pub const KEPT: usize = 8_000;
 
 const IMAGE_EXTENSIONS: [&str; 7] = ["png", "jpg", "jpeg", "gif", "webp", "avif", "apng"];
 const VIDEO_EXTENSIONS: [&str; 4] = ["mp4", "webm", "mov", "m4v"];
