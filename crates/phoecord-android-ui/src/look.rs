@@ -18,7 +18,7 @@ const ICON_CHEVRON: &str = "res://ic_mana_chevron_small_right";
 const ICON_BACK: &str = "res://ic_mana_arrow_large_left";
 
 /// The colours of Discord's switches, the same in its dark and light themes.
-const SWITCH_ON: i64 = 0xff58_65f2;
+const SWITCH_ON: i64 = 0xff5b_3df0;
 const SWITCH_OFF: i64 = 0x1f00_0000;
 const SWITCH_BORDER_ON: i64 = 0x1f97_979f;
 const SWITCH_BORDER_OFF: i64 = 0x3397_979f;

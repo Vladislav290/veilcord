@@ -18,7 +18,8 @@ pub const LABEL: &str =
 
 /// The colours to choose on the page, dark ones: Discord's texts stay light. Any other can be
 /// given to `/phoecord clienttheme`.
-const COLORS: [(&str, &str); 9] = [
+const COLORS: [(&str, &str); 10] = [
+    ("1c172e", "Veilcord Violet"),
     (DEFAULT_COLOR, "Grey, as on the desktop"),
     ("000000", "Black"),
     ("16243d", "Blue"),

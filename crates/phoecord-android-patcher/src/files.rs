@@ -268,7 +268,7 @@ pub(crate) fn check_file(path: &Path) -> anyhow::Result<bool> {
     );
     ensure!(
         archive.index_for_name(ADDED_ENTRY).is_none(),
-        "already patched with PhoeCord; take the APKs of the original Discord"
+        "already patched with Veilcord; take the APKs of the original Discord"
     );
     Ok(archive.index_for_name(TARGET_ENTRY).is_some())
 }

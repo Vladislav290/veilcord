@@ -18,7 +18,10 @@ const fn theme(id: &'static str, name: &'static str, colors: [u32; 6]) -> Theme 
 }
 
 #[rustfmt::skip]
-pub const THEMES: [Theme; 7] = [
+pub const THEMES: [Theme; 10] = [
+    theme("veilcord-violet", "Veilcord Violet (Material 3)", [0x12_0e1e, 0x17_1226, 0x17_1226, 0x1c_172e, 0xf4_f0ff, 0xcf_c6f5]),
+    theme("veilcord-pitch-black", "Veilcord Pitch Black (AMOLED)", [0x00_0000, 0x0b_0b10, 0x0b_0b10, 0x12_121a, 0xf5_f3ff, 0xc8_c2e6]),
+    theme("veilcord-midnight-slate", "Veilcord Midnight Slate", [0x11_1520, 0x15_1a28, 0x15_1a28, 0x18_1d2c, 0xed_f1fc, 0xb8_c4e0]),
     theme("midnight", "Midnight", [0x16_181d, 0x16_181d, 0x16_181d, 0x1c_1f26, 0x9f_acc6, 0x75_8199]),
     theme("catppuccin-mocha", "Catppuccin Mocha", [0x18_1825, 0x1e_1e2e, 0x1e_1e2e, 0x1e_1e2e, 0xcd_d6f4, 0xba_c2de]),
     theme("catppuccin-macchiato", "Catppuccin Macchiato", [0x1e_2030, 0x24_273a, 0x24_273a, 0x24_273a, 0xca_d3f5, 0xb8_c0e0]),

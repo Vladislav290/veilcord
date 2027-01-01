@@ -30,9 +30,9 @@ pub use crate::zip_out::Part;
 /// The package name of a Discord beside the normal one. In our own domain: the name of a package
 /// is claimed by who owns it (Android's developer verification), and `com.discord` is Discord's.
 /// Written only here. After a release another name is another app to Android, with a new sign-in.
-pub const BESIDE_PACKAGE: &str = "dev.phoecord.discord";
+pub const BESIDE_PACKAGE: &str = "dev.veilcord.discord";
 /// Its name on the phone.
-pub const BESIDE_LABEL: &str = "PhoeCord";
+pub const BESIDE_LABEL: &str = "Veilcord";
 
 const RESOURCES: &str = "resources.arsc";
 /// Discord's is some MB.
@@ -150,7 +150,7 @@ impl fmt::Display for Lack {
                 f.write_str("the split for the screen is missing, such as config.xxhdpi")
             }
             Self::Versions => f.write_str("the files are of different versions of Discord"),
-            Self::Unknown(split) => write!(f, "a split PhoeCord does not know: {split}"),
+            Self::Unknown(split) => write!(f, "a split Veilcord does not know: {split}"),
         }
     }
 }
