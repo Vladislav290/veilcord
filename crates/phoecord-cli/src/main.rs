@@ -1919,16 +1919,23 @@ fn phoenix_start(
     let signatures = cfg!(windows)
         .then(phoecord_core::portable::local_app_data)
         .and_then(phoecord_loader::signatures::default_dir);
-    if let Some(start) = gate_only_start(
-        l,
-        asked,
-        cfg,
-        client,
-        &loader,
-        signatures.as_deref(),
-        listen,
-        l10n,
-    )? {
+    if let Some(mut start) =
+        gate_only_start(l, asked, cfg, client, &loader, signatures.as_deref(), l10n)?
+    {
+        if cfg.veiltunnel.mode == phoecord_core::veiltunnel::TunnelMode::Tor
+            && let ClientStart::InProcess(mut injected) = start
+        {
+            // Keep the minimal loader for this build, but send its traffic through the Tor proxy.
+            let url = format!("http://{listen}");
+            injected.args.push(format!("--proxy-server={url}"));
+            for k in ["HTTPS_PROXY", "https_proxy"] {
+                injected.env.push((k.to_string(), url.clone()));
+            }
+            injected
+                .env
+                .push(("NO_PROXY".into(), "localhost,127.0.0.1,::1".into()));
+            start = ClientStart::Injected(injected);
+        }
         if l.safe {
             println!("{}", l10n.t("cli-safe-gate-only"));
         }
@@ -2375,7 +2382,6 @@ fn gate_only_start(
     client: &phoecord_installer::discover::Client,
     loader: &Path,
     signatures: Option<&Path>,
-    listen: &str,
     l10n: &Localizer,
 ) -> Result<Option<ClientStart>> {
     use phoecord_installer::phoenix::{GateOnlyWhy, gate_only};
@@ -2409,20 +2415,11 @@ fn gate_only_start(
     } else {
         &l.also_inject
     };
-    let mut start = gate_only::injected(client, loader.to_path_buf(), also);
-    if cfg.veiltunnel.mode == phoecord_core::veiltunnel::TunnelMode::Tor {
-        // Keep the minimal loader for this build, but send its traffic through the Tor proxy.
-        let url = format!("http://{listen}");
-        start.args.push(format!("--proxy-server={url}"));
-        for k in ["HTTPS_PROXY", "https_proxy"] {
-            start.env.push((k.to_string(), url.clone()));
-        }
-        start
-            .env
-            .push(("NO_PROXY".into(), "localhost,127.0.0.1,::1".into()));
-        return Ok(Some(ClientStart::Injected(start)));
-    }
-    Ok(Some(ClientStart::InProcess(start)))
+    Ok(Some(ClientStart::InProcess(gate_only::injected(
+        client,
+        loader.to_path_buf(),
+        also,
+    ))))
 }
 
 /// Installs the supported Discord build the PhoeCord app downloaded (2.4.22) before Phoenix
