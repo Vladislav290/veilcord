@@ -29,6 +29,9 @@ const NAMES: Names = Names {
     headers: 423,
     status: 430,
     event: 443,
+    websocket: Some(44),
+    ws_send_text: Some(169),
+    ws_send_binary: Some(170),
 };
 /// `rawLength` on 361205: a field this crate does not read.
 const RAW_LENGTH: u16 = 445;

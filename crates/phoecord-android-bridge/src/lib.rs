@@ -105,14 +105,36 @@ impl Bridge {
     /// Whether [`Bridge::on_invoke`] looks at a frame with these first 16 bytes at all, so that
     /// a caller need not copy the others.
     pub fn wants(&self, header: &[u8]) -> bool {
-        wire::called(header) == Some((self.names.networking, self.names.request))
+        let Some((module, method)) = wire::called(header) else {
+            return false;
+        };
+        if (module, method) == (self.names.networking, self.names.request) {
+            return true;
+        }
+        self.names.websocket == Some(module)
+            && (self.names.ws_send_text == Some(method)
+                || self.names.ws_send_binary == Some(method))
     }
 
     /// Rust to Java, from the guest (one running Phoenix, by its `nativeDispatch` handle) if it
     /// is known. Anything not understood passes unchanged. What plugins queued for Rust on the
     /// way is in [`Bridge::take_events`] afterwards.
     pub fn on_invoke(&self, guest: Option<i64>, frame: &[u8]) -> Invoke {
-        request::on_invoke(self, guest, frame).unwrap_or(Invoke::Pass)
+        let Some((module, method)) = wire::called(frame) else {
+            return Invoke::Pass;
+        };
+        if (module, method) == (self.names.networking, self.names.request) {
+            return request::on_invoke(self, guest, frame).unwrap_or(Invoke::Pass);
+        }
+        if self.names.websocket == Some(module) {
+            if self.names.ws_send_text == Some(method) {
+                return gateway::on_send(self, guest, frame, false).unwrap_or(Invoke::Pass);
+            }
+            if self.names.ws_send_binary == Some(method) {
+                return gateway::on_send(self, guest, frame, true).unwrap_or(Invoke::Pass);
+            }
+        }
+        Invoke::Pass
     }
 
     /// Java to Rust: a `nativeDispatch` batch, to be sent as the bytes returned instead, or as it

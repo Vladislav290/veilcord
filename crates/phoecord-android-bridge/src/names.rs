@@ -23,6 +23,10 @@ pub struct Names {
     pub(crate) headers: u16,
     pub(crate) status: u16,
     pub(crate) event: u16,
+    /// Optional outbound WebSocket send module/methods for client → server gateway interception.
+    pub(crate) websocket: Option<u16>,
+    pub(crate) ws_send_text: Option<u16>,
+    pub(crate) ws_send_binary: Option<u16>,
 }
 
 const WANTED: [&str; 10] = [
@@ -56,10 +60,16 @@ impl Names {
     /// From the table itself. The number of a name is its line. Lines may be empty: names the app
     /// does not use.
     pub fn from_table(table: &str) -> Result<Names> {
+        const OPTIONAL_WS: [&str; 3] = ["WebSocket", "WebSocket.sendText", "WebSocket.sendBinary"];
         let mut found: [Vec<usize>; WANTED.len()] = Default::default();
+        let mut opt_ws: [Option<u16>; 3] = [None; 3];
         for (line, name) in table.split('\n').enumerate() {
             if let Some(i) = WANTED.iter().position(|w| *w == name) {
                 found[i].push(line);
+            } else if let Some(j) = OPTIONAL_WS.iter().position(|w| *w == name)
+                && opt_ws[j].is_none()
+            {
+                opt_ws[j] = u16::try_from(line).ok();
             }
         }
         let list = |bad: fn(usize) -> bool| {
@@ -99,6 +109,9 @@ impl Names {
             headers,
             status,
             event,
+            websocket: opt_ws[0],
+            ws_send_text: opt_ws[1],
+            ws_send_binary: opt_ws[2],
         })
     }
 }
@@ -171,6 +184,9 @@ mod tests {
         headers: 9,
         status: 11,
         event: 12,
+        websocket: None,
+        ws_send_text: None,
+        ws_send_binary: None,
     };
 
     #[test]

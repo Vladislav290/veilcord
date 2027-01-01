@@ -441,6 +441,9 @@ mod tests {
         headers: 423,
         status: 430,
         event: 443,
+        websocket: None,
+        ws_send_text: None,
+        ws_send_binary: None,
     };
     /// A field this crate does not read; `redirects` on 361205.
     const REDIRECTS: u16 = 425;

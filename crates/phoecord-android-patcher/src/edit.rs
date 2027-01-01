@@ -32,6 +32,7 @@ const LABEL: u32 = 0x0101_0001;
 const NAME: u32 = 0x0101_0003;
 const MANAGE_SPACE_ACTIVITY: u32 = 0x0101_0004;
 const PERMISSION: u32 = 0x0101_0006;
+const EXPORTED: u32 = 0x0101_0010;
 const READ_PERMISSION: u32 = 0x0101_0007;
 const WRITE_PERMISSION: u32 = 0x0101_0008;
 const TASK_AFFINITY: u32 = 0x0101_0012;
@@ -47,6 +48,11 @@ const SPLIT_TYPES: u32 = 0x0101_064F;
 
 /// Google's library for splits closes the app when this says that some are missing.
 const SPLITS_REQUIRED: &str = "com.android.vending.splits.required";
+const ANDROID_NS: &str = "http://schemas.android.com/apk/res/android";
+pub const VEILCORD_VPN_SERVICE: &str = "dev.veilcord.vpn.VeilcordVpnService";
+pub const VEILCORD_VPN_ACTIVITY: &str = "dev.veilcord.vpn.VeilcordVpnActivity";
+const BIND_VPN_SERVICE: &str = "android.permission.BIND_VPN_SERVICE";
+const VPN_SERVICE_ACTION: &str = "android.net.VpnService";
 
 /// Another app than Discord's own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -271,6 +277,121 @@ fn full_class(name: &str) -> Option<String> {
     }
 }
 
+/// Writes one AXML `START` element chunk with the given `(ns, name_idx, raw_value, kind, data)` attributes.
+fn write_start_element(
+    out: &mut Vec<u8>,
+    tag_idx: u32,
+    attrs: &[(u32, u32, u32, u8, u32)],
+) -> anyhow::Result<()> {
+    let start = out.len();
+    out.extend_from_slice(&START.to_le_bytes());
+    out.extend_from_slice(&16u16.to_le_bytes()); // header size
+    out.extend_from_slice(&0u32.to_le_bytes()); // chunk size placeholder
+    out.extend_from_slice(&0u32.to_le_bytes()); // line number
+    out.extend_from_slice(&NONE.to_le_bytes()); // comment
+    out.extend_from_slice(&NONE.to_le_bytes()); // namespace
+    out.extend_from_slice(&tag_idx.to_le_bytes()); // tag name
+    out.extend_from_slice(&20u16.to_le_bytes()); // attributeStart
+    out.extend_from_slice(&20u16.to_le_bytes()); // attributeSize
+    out.extend_from_slice(&(attrs.len() as u16).to_le_bytes()); // attributeCount
+    out.extend_from_slice(&0u16.to_le_bytes()); // idIndex
+    out.extend_from_slice(&0u16.to_le_bytes()); // classIndex
+    out.extend_from_slice(&0u16.to_le_bytes()); // styleIndex
+    for &(ns, name, raw_str, kind, data) in attrs {
+        out.extend_from_slice(&ns.to_le_bytes());
+        out.extend_from_slice(&name.to_le_bytes());
+        out.extend_from_slice(&raw_str.to_le_bytes());
+        out.extend_from_slice(&[8, 0, 0, kind]);
+        out.extend_from_slice(&data.to_le_bytes());
+    }
+    let size = len32(out.len() - start)?;
+    put(&mut out[start..], 4, size)?;
+    Ok(())
+}
+
+fn write_end_element(out: &mut Vec<u8>, tag_idx: u32) {
+    out.extend_from_slice(&END.to_le_bytes());
+    out.extend_from_slice(&16u16.to_le_bytes());
+    out.extend_from_slice(&24u32.to_le_bytes());
+    out.extend_from_slice(&0u32.to_le_bytes());
+    out.extend_from_slice(&NONE.to_le_bytes());
+    out.extend_from_slice(&NONE.to_le_bytes());
+    out.extend_from_slice(&tag_idx.to_le_bytes());
+}
+
+/// Injects `VeilcordVpnService` and `VeilcordVpnActivity` right before `</application>` when
+/// the manifest already has the standard Android namespace and `name`/`permission`/`exported`
+/// attribute resource IDs (all real Android manifests do).
+fn inject_vpn_components(
+    out: &mut Vec<u8>,
+    strings: &mut Pool<'_>,
+    known: &[u32],
+) -> anyhow::Result<()> {
+    let find_attr = |id: u32| known.iter().position(|&k| k == id).map(|i| i as u32);
+    let Some(name_attr) = find_attr(NAME) else {
+        return Ok(());
+    };
+    let Some(perm_attr) = find_attr(PERMISSION) else {
+        return Ok(());
+    };
+    let Some(exported_attr) = find_attr(EXPORTED) else {
+        return Ok(());
+    };
+    let android_ns = (0..strings.len())
+        .find(|&i| strings.string(i).ok().as_deref() == Some(ANDROID_NS))
+        .map(|i| i as u32);
+    let Some(ns) = android_ns else {
+        return Ok(());
+    };
+
+    let service_tag = strings.push("service")?;
+    let intent_filter_tag = strings.push("intent-filter")?;
+    let action_tag = strings.push("action")?;
+    let activity_tag = strings.push("activity")?;
+    let svc_name = strings.push(VEILCORD_VPN_SERVICE)?;
+    let bind_perm = strings.push(BIND_VPN_SERVICE)?;
+    let vpn_action = strings.push(VPN_SERVICE_ACTION)?;
+    let act_name = strings.push(VEILCORD_VPN_ACTIVITY)?;
+
+    // <service android:name="dev.veilcord.vpn.VeilcordVpnService"
+    //          android:permission="android.permission.BIND_VPN_SERVICE"
+    //          android:exported="false">
+    //   <intent-filter>
+    //     <action android:name="android.net.VpnService" />
+    //   </intent-filter>
+    // </service>
+    write_start_element(
+        out,
+        service_tag,
+        &[
+            (ns, name_attr, svc_name, TEXT, svc_name),
+            (ns, perm_attr, bind_perm, TEXT, bind_perm),
+            (ns, exported_attr, NONE, BOOLEAN, 0),
+        ],
+    )?;
+    write_start_element(out, intent_filter_tag, &[])?;
+    write_start_element(
+        out,
+        action_tag,
+        &[(ns, name_attr, vpn_action, TEXT, vpn_action)],
+    )?;
+    write_end_element(out, action_tag);
+    write_end_element(out, intent_filter_tag);
+    write_end_element(out, service_tag);
+
+    // <activity android:name="dev.veilcord.vpn.VeilcordVpnActivity" android:exported="false" />
+    write_start_element(
+        out,
+        activity_tag,
+        &[
+            (ns, name_attr, act_name, TEXT, act_name),
+            (ns, exported_attr, NONE, BOOLEAN, 0),
+        ],
+    )?;
+    write_end_element(out, activity_tag);
+    Ok(())
+}
+
 /// The manifest of the one APK: `rename` is none for Discord's own package name.
 pub fn one_apk(manifest: &[u8], rename: Option<Rename<'_>>) -> anyhow::Result<Vec<u8>> {
     let bytes = Bytes(manifest);
@@ -327,6 +448,9 @@ pub fn one_apk(manifest: &[u8], rename: Option<Rename<'_>>) -> anyhow::Result<Ve
         let Some(element) = element else {
             if *kind == END {
                 let tag = strings.string(Bytes(chunk).place(20)?)?;
+                if tag == "application" {
+                    inject_vpn_components(&mut out, &mut strings, &known)?;
+                }
                 asked &= tag != "queries";
             }
             // The table of texts comes last, once all new ones are known.
@@ -567,5 +691,103 @@ pub(crate) mod tests {
                 let _ = one_apk(&bytes, Some(rename));
             }
         }
+    }
+
+    #[test]
+    fn injects_veilcord_vpn_service_and_activity_into_application() {
+        // Build a minimal AXML manifest with android namespace and name/permission/exported IDs
+        let mut pool_entries: Vec<&str> = vec![
+            "name",
+            "permission",
+            "exported",
+            ANDROID_NS,
+            "manifest",
+            "application",
+            "package",
+            "com.discord",
+        ];
+        // Build string pool (UTF-8)
+        let mut raw_entries = Vec::new();
+        for s in &pool_entries {
+            let mut e = Vec::new();
+            e.push(s.len() as u8);
+            e.push(s.len() as u8);
+            e.extend_from_slice(s.as_bytes());
+            e.push(0);
+            raw_entries.push(e);
+        }
+        let header_len = 28usize;
+        let offsets_len = 4 * raw_entries.len();
+        let strings_start = header_len + offsets_len;
+        let mut str_data = Vec::new();
+        let mut offsets = Vec::new();
+        for e in &raw_entries {
+            offsets.extend_from_slice(&(str_data.len() as u32).to_le_bytes());
+            str_data.extend_from_slice(e);
+        }
+        while str_data.len() % 4 != 0 {
+            str_data.push(0);
+        }
+        let pool_size = (strings_start + str_data.len()) as u32;
+        let mut sp = Vec::new();
+        sp.extend_from_slice(&STRINGS.to_le_bytes());
+        sp.extend_from_slice(&(header_len as u16).to_le_bytes());
+        sp.extend_from_slice(&pool_size.to_le_bytes());
+        sp.extend_from_slice(&(raw_entries.len() as u32).to_le_bytes());
+        sp.extend_from_slice(&0u32.to_le_bytes()); // styleCount
+        sp.extend_from_slice(&(1u32 << 8).to_le_bytes()); // UTF8
+        sp.extend_from_slice(&(strings_start as u32).to_le_bytes());
+        sp.extend_from_slice(&0u32.to_le_bytes()); // stylesStart
+        sp.extend_from_slice(&offsets);
+        sp.extend_from_slice(&str_data);
+
+        // Resource IDs chunk matching indices 0, 1, 2
+        let mut res = Vec::new();
+        res.extend_from_slice(&RESOURCES.to_le_bytes());
+        res.extend_from_slice(&8u16.to_le_bytes());
+        res.extend_from_slice(&20u32.to_le_bytes());
+        res.extend_from_slice(&NAME.to_le_bytes());
+        res.extend_from_slice(&PERMISSION.to_le_bytes());
+        res.extend_from_slice(&EXPORTED.to_le_bytes());
+
+        let mut body = Vec::new();
+        write_start_element(&mut body, 4, &[(NONE, 6, 7, TEXT, 7)]).unwrap();
+        write_start_element(&mut body, 5, &[]).unwrap();
+        write_end_element(&mut body, 5);
+        write_end_element(&mut body, 4);
+
+        let total = (8 + sp.len() + res.len() + body.len()) as u32;
+        let mut manifest = Vec::new();
+        manifest.extend_from_slice(&XML.to_le_bytes());
+        manifest.extend_from_slice(&8u16.to_le_bytes());
+        manifest.extend_from_slice(&total.to_le_bytes());
+        manifest.extend_from_slice(&sp);
+        manifest.extend_from_slice(&res);
+        manifest.extend_from_slice(&body);
+        let _ = &mut pool_entries;
+
+        let edited = one_apk(&manifest, None).unwrap();
+        let attrs = said(&edited);
+        assert!(
+            attrs
+                .iter()
+                .any(|a| a == &format!("service@name={VEILCORD_VPN_SERVICE}"))
+        );
+        assert!(
+            attrs
+                .iter()
+                .any(|a| a == &format!("service@permission={BIND_VPN_SERVICE}"))
+        );
+        assert!(attrs.iter().any(|a| a == "service@exported=0"));
+        assert!(
+            attrs
+                .iter()
+                .any(|a| a == &format!("action@name={VPN_SERVICE_ACTION}"))
+        );
+        assert!(
+            attrs
+                .iter()
+                .any(|a| a == &format!("activity@name={VEILCORD_VPN_ACTIVITY}"))
+        );
     }
 }

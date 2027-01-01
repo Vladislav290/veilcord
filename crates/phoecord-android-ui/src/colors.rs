@@ -233,7 +233,7 @@ type Page = BTreeMap<i32, Vec<(u16, Shown)>>;
 
 #[derive(Default)]
 pub struct Colors {
-    places: HashMap<u16, (&'static str, Place)>,
+    places: Vec<(u16, (&'static str, Place))>,
     paint: Option<Paint>,
     /// What is on our own pages, by guest; of one whose number is not known there are none.
     pages: HashMap<i64, Page>,
@@ -254,7 +254,7 @@ impl Colors {
                 .enumerate()
                 .filter(|(_, name)| *name == place.0);
             match (at.next().map(|(i, _)| u16::try_from(i)), at.next()) {
-                (Some(Ok(number)), None) => drop(self.places.insert(number, place)),
+                (Some(Ok(number)), None) => self.places.push((number, place)),
                 _ => missing.push(place.0),
             }
         }
@@ -278,6 +278,11 @@ impl Colors {
     /// The guest is destroyed, or what of our page is on its screen is not known.
     pub fn forget(&mut self, guest: i64) {
         self.pages.remove(&guest);
+    }
+
+    #[inline]
+    fn place_of(&self, key: u16) -> Option<(&'static str, Place)> {
+        self.places.iter().find(|(k, _)| *k == key).map(|(_, v)| *v)
     }
 
     /// What `argb` becomes in this place.
@@ -304,10 +309,10 @@ impl Colors {
     /// A batch on its way to Java, Discord's own or with views of ours in it (`ours`): the one to
     /// send instead, of the same length, or `None` when it stays as it is.
     pub fn on_ops(&mut self, guest: Option<i64>, batch: &[u8], ours: bool) -> Option<Vec<u8>> {
-        if self.paint.is_none() && !ours {
+        if self.places.is_empty() || (self.paint.is_none() && !ours) {
             return None;
         }
-        let (found, _) = ops::numbers(batch, |key| self.places.contains_key(&key));
+        let (found, _) = ops::numbers(batch, |key| self.place_of(key).is_some());
         let mut page = guest.and_then(|id| self.pages.remove(&id));
         if ours && guest.is_some() {
             page.get_or_insert_default();
@@ -324,10 +329,10 @@ impl Colors {
                 Found::Prop { view, key, at } => (view, key, at),
             };
             let argb = at.and_then(|at| Some((at.start, argb(batch.get(at)?)?)));
-            let (Some((at, own)), Some((name, place))) = (argb, self.places.get(&key)) else {
+            let (Some((at, own)), Some((name, place))) = (argb, self.place_of(key)) else {
                 continue;
             };
-            let now = self.painted(*place, own);
+            let now = self.painted(place, own);
             if let Some(page) = page.as_mut().filter(|_| OURS.contains(&view)) {
                 let props = page.entry(view).or_default();
                 props.retain(|(known, _)| *known != key);
@@ -359,10 +364,10 @@ impl Colors {
         for (id, shown) in &mut page {
             let mut props = Vec::new();
             for (key, shown) in shown {
-                let Some((_, place)) = self.places.get(key) else {
+                let Some((_, place)) = self.place_of(*key) else {
                     continue;
                 };
-                let now = self.painted(*place, shown.own);
+                let now = self.painted(place, shown.own);
                 if now != shown.now {
                     shown.now = now;
                     props.push((*key, Value::I64(now.into())));

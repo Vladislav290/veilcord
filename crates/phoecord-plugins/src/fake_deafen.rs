@@ -110,6 +110,16 @@ pub struct FakeDeafen {
 }
 
 impl FakeDeafen {
+    /// Android variant: when the user enables FakeDeafen on the Veilcord settings page
+    /// (off by default in `config.toml`), outbound op 4 `VOICE_STATE_UPDATE` frames are
+    /// rewritten immediately without needing a desktop chat-bar toggle button.
+    pub fn on_android() -> FakeDeafen {
+        let plugin = FakeDeafen::new();
+        plugin.state.lock().enabled = true;
+        shared_on().store(true, Ordering::Relaxed);
+        plugin
+    }
+
     pub fn new() -> FakeDeafen {
         FakeDeafen {
             manifest: {
