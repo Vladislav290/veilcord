@@ -31,6 +31,7 @@ pub mod rest;
 pub mod server;
 pub mod timers;
 pub mod timing;
+pub mod tor;
 pub mod trust;
 pub mod voice_record;
 pub mod voice_replay;
@@ -131,6 +132,8 @@ pub struct Proxy {
     pub stats: Stats,
     /// The dev console's token for this start (also in `dev-token` in the data folder).
     pub dev_token: String,
+    /// Built-in Tor, started only by the proxy that serves clients.
+    pub tor: Arc<tor::TorRuntime>,
 }
 
 impl Deref for Proxy {
@@ -187,6 +190,7 @@ impl Proxy {
         // MessageClickActions' reply and edit go back to the loader that asked (`message.click`).
         shared.message_commands = message_relay::shared();
         let dev_token = dev::new_token()?;
+        let tor = Arc::new(tor::TorRuntime::new(paths.data.clone()));
         Ok(Arc::new(Proxy {
             paths,
             engine: Engine::new(chain, shared, cfg),
@@ -207,6 +211,7 @@ impl Proxy {
             completed: std::sync::Mutex::new(std::collections::HashMap::new()),
             stats: Stats::default(),
             dev_token,
+            tor,
         }))
     }
 
@@ -304,7 +309,13 @@ impl Proxy {
                 last = now;
                 match Config::load(&proxy.paths.config) {
                     Ok(c) => {
+                        let before = proxy.cfg().veiltunnel.upstream_proxy_url();
+                        let after = c.veiltunnel.upstream_proxy_url();
                         proxy.apply(c);
+                        if before != after {
+                            proxy.tor.route_changes.send_modify(|n| *n += 1);
+                        }
+                        proxy.tor.notify();
                         proxy.reloads.send_modify(|n| *n += 1);
                         tracing::info!("config reloaded");
                     }

@@ -125,8 +125,10 @@ async fn front(
         return Ok(r);
     }
     let intercept = port == 443 && app.cfg().intercepts(&host);
+    let mut route_changes = app.tor.route_changes.subscribe();
     // The client behind `peer` is who plugins answer on this connection (SoundboardToVoice).
     tokio::spawn(crate::mic_relay::CLIENT.scope(peer, async move {
+      let connection = async {
         let upgraded = match hyper::upgrade::on(req).await {
             Ok(u) => u,
             Err(e) => return tracing::debug!("CONNECT upgrade failed: {e}"),
@@ -143,6 +145,11 @@ async fn front(
         if let Err(e) = result {
             tracing::debug!("{host}:{port}: {e:#}");
         }
+      };
+      tokio::select! {
+          () = connection => {},
+          Ok(()) = route_changes.changed() => tracing::debug!("connection closed: Tor routing changed"),
+      }
     }));
     Ok(Response::new(empty()))
 }

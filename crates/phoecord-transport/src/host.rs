@@ -1003,7 +1003,7 @@ impl Host for ProxyHost<'_> {
         let account = self.self_id();
         self.shared
             .net
-            .rest(account, method, route, body, self.upstream())
+            .rest(account, method, route, body, self.upstream().as_deref())
     }
 
     fn rest_files(
@@ -1015,9 +1015,14 @@ impl Host for ProxyHost<'_> {
     ) -> Result<HostResponse, String> {
         self.rest_gate(false)?;
         let account = self.self_id();
-        self.shared
-            .net
-            .rest_files(account, method, route, payload, files, self.upstream())
+        self.shared.net.rest_files(
+            account,
+            method,
+            route,
+            payload,
+            files,
+            self.upstream().as_deref(),
+        )
     }
 
     fn fetch(
@@ -1026,9 +1031,13 @@ impl Host for ProxyHost<'_> {
         url: &str,
         body: Option<&Val>,
     ) -> Result<HostResponse, String> {
-        self.shared
-            .net
-            .fetch(&self.fetch_hosts, method, url, body, self.upstream())
+        self.shared.net.fetch(
+            &self.fetch_hosts,
+            method,
+            url,
+            body,
+            self.upstream().as_deref(),
+        )
     }
 
     fn fetch_with(
@@ -1066,7 +1075,7 @@ impl Host for ProxyHost<'_> {
                 &rest,
                 token,
                 body,
-                self.upstream(),
+                self.upstream().as_deref(),
             );
         }
         self.shared.net.fetch_with(
@@ -1075,7 +1084,7 @@ impl Host for ProxyHost<'_> {
             url,
             headers,
             body,
-            self.upstream(),
+            self.upstream().as_deref(),
         )
     }
 }
@@ -1121,12 +1130,9 @@ impl ProxyHost<'_> {
         Ok(())
     }
 
-    /// The `upstream` setting for the transport's [`Network`]; empty counts as unset.
-    fn upstream(&self) -> Option<&str> {
-        self.config
-            .upstream
-            .as_deref()
-            .filter(|s| !s.trim().is_empty())
+    /// The route for the transport's [`Network`]: Tor when enabled, else `upstream`.
+    fn upstream(&self) -> Option<String> {
+        self.config.effective_upstream()
     }
 }
 

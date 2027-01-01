@@ -78,6 +78,7 @@ pub async fn upgrade(
             up_req.headers_mut().insert(h.clone(), v.clone());
         }
     }
+    let mut route_changes = app.tor.route_changes.subscribe();
     let route = app.upstream_route()?;
     let upstream = crate::pool::limited(async {
         let tcp = crate::egress::connect(route.as_ref(), &host, 443).await?;
@@ -101,13 +102,19 @@ pub async fn upgrade(
         };
         let client =
             WebSocketStream::from_raw_socket(TokioIo::new(upgraded), Role::Server, None).await;
-        let result = match codec {
-            Ok(c) if app.gateway_active() => bridge(app, client, upstream, c).await,
-            Ok(_) => passthrough(client, upstream).await,
-            Err(e) => {
-                tracing::warn!("{e:#}; passing the gateway through untouched");
-                passthrough(client, upstream).await
+        let connection = async {
+            match codec {
+                Ok(c) if app.gateway_active() => bridge(app, client, upstream, c).await,
+                Ok(_) => passthrough(client, upstream).await,
+                Err(e) => {
+                    tracing::warn!("{e:#}; passing the gateway through untouched");
+                    passthrough(client, upstream).await
+                }
             }
+        };
+        let result = tokio::select! {
+            r = connection => r,
+            Ok(()) = route_changes.changed() => Ok(()),
         };
         if let Err(e) = result {
             tracing::debug!("gateway connection ended: {e:#}");

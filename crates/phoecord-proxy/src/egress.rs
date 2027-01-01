@@ -94,6 +94,9 @@ pub async fn connect(upstream: Option<&Upstream>, host: &str, port: u16) -> Resu
         return Ok(connect_any(addrs, &format!("{host}:{port}")).await?.into());
     };
     let (Upstream::Socks5 { addr } | Upstream::Http { addr }) = up;
+    if matches!(up, Upstream::Socks5 { .. }) {
+        crate::tor::wait_ready(addr).await?;
+    }
     let addrs = tokio::net::lookup_host(addr.as_str())
         .await
         .with_context(|| format!("resolving upstream proxy {addr}"))?

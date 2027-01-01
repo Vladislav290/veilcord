@@ -262,6 +262,10 @@ impl Config {
     /// The transport of a Phoenix launch: `asked` (the command line), else the config's. With the
     /// bypass on, `auto` means the proxy: an in-process launch has none, and the bypass is there.
     pub fn launch_transport(&self, asked: Option<PhoenixTransport>) -> PhoenixTransport {
+        // Tor routes traffic through the local proxy; an in-process launch would bypass it.
+        if self.veiltunnel.mode == phoecord_core::veiltunnel::TunnelMode::Tor {
+            return PhoenixTransport::Proxy;
+        }
         match asked.unwrap_or(self.phoenix.transport) {
             PhoenixTransport::Auto if self.bypass.may_go_light() => PhoenixTransport::Proxy,
             transport => transport,
@@ -376,8 +380,11 @@ impl Config {
         !self.held && self.switched_on(id)
     }
 
-    /// Effective upstream proxy URL: explicit `upstream` if set, else VeilTunnel's SOCKS5 URL (in Tor mode).
+    /// Effective upstream proxy URL: Tor mode always uses Tor; otherwise the explicit `upstream`.
     pub fn effective_upstream(&self) -> Option<String> {
+        if let Some(tor) = self.veiltunnel.upstream_proxy_url() {
+            return Some(tor);
+        }
         self.upstream
             .as_deref()
             .map(str::trim)
@@ -458,6 +465,11 @@ impl Config {
         }
         insert_setting(self.plugins.entry(id.to_string()).or_default(), key, value);
         Ok(())
+    }
+
+    /// Sets a boolean plugin setting.
+    pub fn set_plugin_bool(&mut self, id: &str, key: &str, value: bool) -> Result<()> {
+        self.set_plugin_setting(id, key, toml::Value::Boolean(value))
     }
 
     /// In every plugin table, drops a key whose other spelling (camelCase against snake_case,

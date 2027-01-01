@@ -46,6 +46,9 @@ pub(crate) fn spawn(proxy: &Arc<Proxy>) {
 /// `[bypass]`, off while an `upstream` proxy is set: that one wins.
 fn settings(proxy: &Proxy) -> Settings {
     let cfg = proxy.cfg();
+    if cfg.veiltunnel.mode == phoecord_core::veiltunnel::TunnelMode::Tor {
+        return Settings::default();
+    }
     if cfg
         .upstream
         .as_deref()

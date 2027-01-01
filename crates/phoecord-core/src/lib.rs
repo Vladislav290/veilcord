@@ -19,6 +19,7 @@ pub mod route;
 pub mod stall;
 mod val;
 pub mod vault;
+pub mod veiltor;
 pub mod veiltunnel;
 pub mod verbose;
 
