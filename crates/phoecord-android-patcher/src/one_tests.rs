@@ -184,23 +184,25 @@ fn one_apk_holds_what_the_splits_held() {
     verify(&apk).unwrap();
     let files = contents(&apk);
     let names: Vec<&str> = files.keys().map(String::as_str).collect();
-    assert_eq!(
-        names,
-        [
-            "AndroidManifest.xml",
-            "META-INF/services/x",
-            "assets/large",
-            "classes.dex",
-            "lib/arm64-v8a/libapp.so",
-            "lib/arm64-v8a/libother.so",
-            "lib/arm64-v8a/libpcl.so",
-            "res/a-xxhdpi.png",
-            "res/a.png",
-            "res/b-xxhdpi.png",
-            "res/c-xxhdpi.png",
-            "resources.arsc",
-        ]
-    );
+    let mut expected = vec![
+        "AndroidManifest.xml",
+        "META-INF/services/x",
+        "assets/large",
+        "classes.dex",
+        "lib/arm64-v8a/libapp.so",
+        "lib/arm64-v8a/libother.so",
+        "lib/arm64-v8a/libpcl.so",
+        "res/a-xxhdpi.png",
+        "res/a.png",
+        "res/b-xxhdpi.png",
+        "res/c-xxhdpi.png",
+        "resources.arsc",
+    ];
+    if !crate::veilcord_vpn_dex().is_empty() {
+        expected.push("classes2.dex");
+        expected.sort();
+    }
+    assert_eq!(names, expected);
     assert_eq!(files["classes.dex"], b"code, code, code, code, code");
     assert_eq!(files[ADDED_ENTRY], tiny_elf(&["libc.so"]));
     let library = tiny_elf(&["libpcl.so", "libc.so"]);

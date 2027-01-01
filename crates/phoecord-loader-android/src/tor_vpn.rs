@@ -325,8 +325,8 @@ pub fn handle_dns_packet(pkt: &[u8], dns_map: &mut DnsMap) -> Option<Vec<u8>> {
 
 fn ipv4_checksum(hdr: &[u8]) -> u16 {
     let mut sum = 0u32;
-    for chunk in hdr.chunks_exact(2) {
-        sum += u32::from(u16::from_be_bytes([chunk[0], chunk[1]]));
+    for &[a, b] in hdr.as_chunks::<2>().0 {
+        sum += u32::from(u16::from_be_bytes([a, b]));
     }
     while (sum >> 16) != 0 {
         sum = (sum & 0xffff) + (sum >> 16);
@@ -747,7 +747,6 @@ mod android_impl {
 
         let (shutdown_tx, shutdown_rx) = watch::channel(false);
         let connector_slot: Arc<RwLock<Option<Arc<ConnectFn>>>> = Arc::new(RwLock::new(None));
-
         // 1. Bootstrap Arti Tor in background task        let conn_for_boot = Arc::clone(&connector_slot);
         let mut cancel_boot = shutdown_rx.clone();
         runtime.spawn(async move {
