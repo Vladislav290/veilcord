@@ -327,22 +327,20 @@ fn inject_vpn_components(
     strings: &mut Pool<'_>,
     known: &[u32],
 ) -> anyhow::Result<()> {
-    let find_attr = |id: u32| known.iter().position(|&k| k == id).map(|i| i as u32);
-    let Some(name_attr) = find_attr(NAME) else {
-        return Ok(());
+    let find_attr = |id: u32| {
+        known
+            .iter()
+            .position(|&k| k == id)
+            .map(|i| i as u32)
+            .context("the manifest cannot name the VPN attributes")
     };
-    let Some(perm_attr) = find_attr(PERMISSION) else {
-        return Ok(());
-    };
-    let Some(exported_attr) = find_attr(EXPORTED) else {
-        return Ok(());
-    };
-    let android_ns = (0..strings.len())
+    let name_attr = find_attr(NAME)?;
+    let perm_attr = find_attr(PERMISSION)?;
+    let exported_attr = find_attr(EXPORTED)?;
+    let ns = (0..strings.len())
         .find(|&i| strings.string(i).ok().as_deref() == Some(ANDROID_NS))
-        .map(|i| i as u32);
-    let Some(ns) = android_ns else {
-        return Ok(());
-    };
+        .map(|i| i as u32)
+        .context("the manifest has no Android namespace")?;
 
     let service_tag = strings.push("service")?;
     let intent_filter_tag = strings.push("intent-filter")?;
@@ -394,6 +392,41 @@ fn inject_vpn_components(
 
 /// The manifest of the one APK: `rename` is none for Discord's own package name.
 pub fn one_apk(manifest: &[u8], rename: Option<Rename<'_>>) -> anyhow::Result<Vec<u8>> {
+    change(manifest, rename, false)
+}
+
+/// Whether this is the base APK's manifest, not a split's.
+#[cfg(not(target_family = "wasm"))]
+pub(crate) fn is_base(manifest: &[u8]) -> anyhow::Result<bool> {
+    let bytes = Bytes(manifest);
+    ensure!(bytes.u16(0)? == XML, "not a binary manifest");
+    let chunks = bytes.chunks(usize::from(bytes.u16(2)?))?;
+    let mut strings = None;
+    for (kind, chunk) in &chunks {
+        match *kind {
+            STRINGS if strings.is_none() => strings = Some(Pool::parse(chunk)?),
+            START => {
+                let element = Element::parse(chunk, strings.as_ref().context("no texts")?, &[])?;
+                return Ok(element.tag == "manifest"
+                    && !element.attributes.iter().any(|a| a.name == "split"));
+            }
+            _ => {}
+        }
+    }
+    bail!("the manifest has no root element")
+}
+
+/// The base APK that stays a base of split APKs: only the VPN components are added.
+#[cfg(not(target_family = "wasm"))]
+pub(crate) fn split_base(manifest: &[u8]) -> anyhow::Result<Vec<u8>> {
+    change(manifest, None, true)
+}
+
+fn change(
+    manifest: &[u8],
+    rename: Option<Rename<'_>>,
+    keep_splits: bool,
+) -> anyhow::Result<Vec<u8>> {
     let bytes = Bytes(manifest);
     ensure!(bytes.u16(0)? == XML, "not a binary manifest");
     let header = usize::from(bytes.u16(2)?);
@@ -425,6 +458,32 @@ pub fn one_apk(manifest: &[u8], rename: Option<Rename<'_>>) -> anyhow::Result<Ve
         elements.push(element);
     }
     let mut strings = strings.context("no texts")?;
+    if keep_splits && !elements.iter().flatten().any(|e| e.tag == "application") {
+        return Ok(manifest.to_vec());
+    }
+    let mut resources_changed = false;
+    if elements.iter().flatten().any(|e| e.tag == "application") {
+        for (id, name) in [
+            (NAME, "name"),
+            (PERMISSION, "permission"),
+            (EXPORTED, "exported"),
+        ] {
+            if !known.contains(&id) {
+                let index = strings.push(name)? as usize;
+                if known.len() <= index {
+                    known.resize(index + 1, 0);
+                }
+                known[index] = id;
+                resources_changed = true;
+            }
+        }
+        if resources_changed {
+            ensure!(
+                chunks.iter().any(|(kind, _)| *kind == RESOURCES),
+                "the manifest has no table of Android attributes"
+            );
+        }
+    }
 
     let names = rename.map(|rename| {
         let all = || elements.iter().flatten();
@@ -454,12 +513,25 @@ pub fn one_apk(manifest: &[u8], rename: Option<Rename<'_>>) -> anyhow::Result<Ve
                 asked &= tag != "queries";
             }
             // The table of texts comes last, once all new ones are known.
-            if *kind != STRINGS {
+            if *kind == RESOURCES && resources_changed {
+                let header = usize::from(Bytes(chunk).u16(2)?);
+                let mut resource = chunk[..header].to_vec();
+                for id in &known {
+                    resource.extend_from_slice(&id.to_le_bytes());
+                }
+                let size = len32(resource.len())?;
+                put(&mut resource, 4, size)?;
+                out.extend(resource);
+            } else if *kind != STRINGS {
                 out.extend(*chunk);
             }
             continue;
         };
         asked |= element.tag == "queries";
+        if keep_splits {
+            out.extend(*chunk);
+            continue;
+        }
         let needs_splits =
             element.tag == "meta-data" && element.text(NAME) == Some(SPLITS_REQUIRED);
         element.write(&mut out, |attribute| {
@@ -636,7 +708,18 @@ pub(crate) mod tests {
             ]
         );
         let added: Vec<_> = new.iter().filter(|line| !old.contains(line)).collect();
-        assert_eq!(added, ["meta-data@value=0"]);
+        assert_eq!(
+            added,
+            [
+                "meta-data@value=0",
+                "service@name=dev.veilcord.vpn.VeilcordVpnService",
+                "service@permission=android.permission.BIND_VPN_SERVICE",
+                "service@exported=0",
+                "action@name=android.net.VpnService",
+                "activity@name=dev.veilcord.vpn.VeilcordVpnActivity",
+                "activity@exported=0",
+            ]
+        );
     }
 
     #[test]
@@ -674,6 +757,29 @@ pub(crate) mod tests {
         ] {
             assert!(new.iter().any(|line| line == kept), "{kept}");
         }
+    }
+
+    #[test]
+    fn split_base_gets_the_vpn_and_keeps_its_splits() {
+        let original = xml(&discord());
+        assert!(is_base(&original).unwrap());
+        let edited = split_base(&original).unwrap();
+        let old = said(&original);
+        let new = said(&edited);
+        for line in &old {
+            assert!(new.contains(line), "{line}");
+        }
+        assert!(
+            new.iter()
+                .any(|a| a == &format!("service@name={VEILCORD_VPN_SERVICE}"))
+        );
+        let split = crate::fixtures::manifest(&crate::manifest::Manifest {
+            package: "com.discord".into(),
+            split: Some("config.arm64_v8a".into()),
+            version_code: 359_024,
+            version_name: None,
+        });
+        assert!(!is_base(&split).unwrap());
     }
 
     #[test]

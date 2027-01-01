@@ -62,6 +62,8 @@ mod jvm;
 mod start;
 #[cfg(any(target_os = "android", test))]
 mod starts;
+#[cfg(target_os = "android")]
+mod tor_protect;
 #[cfg(any(target_os = "android", test))]
 mod tor_vpn;
 #[cfg(any(target_os = "android", test))]

@@ -154,6 +154,40 @@ pub fn patch(job: &Job<'_>, mut progress: impl FnMut(Progress<'_>)) -> anyhow::R
     // Apart from the file made beside it, so that an input may have any name.
     let signed = work.path().join("signed");
     fs::create_dir(&signed)?;
+    // The same VPN components as in one merged APK, in the base APK of the split set.
+    let vpn_dex = crate::veilcord_vpn_dex();
+    let mut vpn: Option<(usize, Vec<u8>, String)> = None;
+    if !vpn_dex.is_empty() {
+        for (i, from) in job.apks.iter().enumerate() {
+            let mut archive = open(from)?;
+            let original = apk::manifest(&mut archive)?;
+            if crate::edit::is_base(&original)? {
+                ensure!(vpn.is_none(), "more than one base APK");
+                let manifest = crate::edit::split_base(&original)
+                    .with_context(|| format!("changing {}", apk::MANIFEST))?;
+                if manifest != original {
+                    let mut max_dex = 0usize;
+                    for n in 1usize.. {
+                        let entry = if n == 1 {
+                            "classes.dex".to_string()
+                        } else {
+                            format!("classes{n}.dex")
+                        };
+                        if archive.index_for_name(&entry).is_none() {
+                            break;
+                        }
+                        max_dex = n;
+                    }
+                    let next = if max_dex == 0 {
+                        "classes.dex".to_string()
+                    } else {
+                        format!("classes{}.dex", max_dex + 1)
+                    };
+                    vpn = Some((i, manifest, next));
+                }
+            }
+        }
+    }
     for (i, (from, name)) in job.apks.iter().zip(&names).enumerate() {
         let to = signed.join(name);
         let mut replace = Vec::new();
@@ -165,9 +199,19 @@ pub fn patch(job: &Job<'_>, mut progress: impl FnMut(Progress<'_>)) -> anyhow::R
         {
             replace.push((dex_entry.as_str(), dex_bytes.as_slice()));
         }
-        let patch = (!replace.is_empty()).then(|| Patch {
+        let mut added = Vec::new();
+        if i == target {
+            added.push((ADDED_ENTRY, job.loader));
+        }
+        if let Some((base, manifest, dex_name)) = &vpn
+            && *base == i
+        {
+            replace.push((apk::MANIFEST, manifest.as_slice()));
+            added.push((dex_name.as_str(), vpn_dex));
+        }
+        let patch = (!replace.is_empty() || !added.is_empty()).then_some(Patch {
             replace: &replace,
-            added: (i == target).then_some((ADDED_ENTRY, job.loader)),
+            added: &added,
         });
         rebuild(from, &to, patch.as_ref())
             .with_context(|| format!("rebuilding {}", name.display()))?;
@@ -248,7 +292,7 @@ pub(crate) struct Patch<'a> {
     /// Entries whose bytes are replaced, each matched by exact name.
     replace: &'a [(&'a str, &'a [u8])],
     /// The entry added at the end, and its bytes; `None` for an APK that gets no new entry.
-    added: Option<(&'a str, &'a [u8])>,
+    added: &'a [(&'a str, &'a [u8])],
 }
 
 fn open(apk: &Path) -> anyhow::Result<ZipArchive<BufReader<File>>> {
@@ -325,8 +369,8 @@ pub(crate) fn rebuild(from: &Path, to: &Path, patch: Option<&Patch<'_>>) -> anyh
             writer.raw_copy_file(entry)?;
         }
     }
-    if let Some((added_name, added_bytes)) = patch.and_then(|patch| patch.added) {
-        writer.start_file(added_name, aligned(new, added_name))?;
+    for (added_name, added_bytes) in patch.map_or(&[][..], |patch| patch.added) {
+        writer.start_file(*added_name, aligned(new, added_name))?;
         writer.write_all(added_bytes)?;
     }
     writer.finish()?.flush()?;
