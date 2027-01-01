@@ -30,7 +30,7 @@ object Updater {
         for (rawLine in content.lineSequence()) {
             val line = rawLine.trim()
             if (line.isEmpty() || line.startsWith("#")) continue
-            val parts = line.split(Regex("\s+"), limit = 2)
+            val parts = line.split(Regex("\\s+"), limit = 2)
             if (parts.size == 2) {
                 val hash = parts[0].lowercase()
                 val name = parts[1].removePrefix("*").trim()
