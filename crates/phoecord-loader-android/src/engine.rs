@@ -13,9 +13,9 @@ use phoecord_plugins::message_logger::{MessageLogger, PLUGIN_ID as MESSAGE_LOGGE
 use phoecord_plugins::no_track::NoTrack;
 use phoecord_plugins::{
     anonymise_file_names, ansi_colors, better_gif_alt_text, better_search, clear_urls,
-    client_theme, custom_commands, dearrow, fake_profile_themes, fix_codeblock_gap, fix_embeds,
-    fix_images_quality, friend_invites, gif_names, global_badges, history, i_love_spam, image_link,
-    keyword_notify, new_guild_settings, no_profile_themes, no_reply_mention,
+    client_theme, custom_commands, dearrow, fake_deafen, fake_profile_themes, fix_codeblock_gap,
+    fix_embeds, fix_images_quality, friend_invites, gif_names, global_badges, history, i_love_spam,
+    image_link, keyword_notify, new_guild_settings, no_profile_themes, no_reply_mention,
     normalize_message_links, one_ping_per_dm, relationship_notifier, review_db, send_timestamps,
     silent_message_toggle, silent_typing, spotify_share_commands, sticker_paste, translate,
     unindent, valid_reply, valid_user, view_raw, write_uppercase,
@@ -83,6 +83,7 @@ fn with_commands() -> (Vec<Box<dyn Plugin>>, OwnCommands) {
     let client_theme = client_theme::ClientTheme::new();
     let translate = translate::Translate::new();
     let view_raw = view_raw::ViewRaw::new();
+    let fake_deafen = fake_deafen::FakeDeafen::on_android();
     // The settings page cannot take a text yet.
     let mut commands = vec![
         gif_names.command(),
@@ -90,6 +91,7 @@ fn with_commands() -> (Vec<Box<dyn Plugin>>, OwnCommands) {
         keyword_notify.command(),
         keyword_notify.list_command(),
         silent.command(),
+        fake_deafen.command(),
         client_theme.command(Paint::themes().map(|(id, _)| id).collect()),
     ];
     commands.extend(friend_invites.commands());
@@ -126,6 +128,8 @@ fn with_commands() -> (Vec<Box<dyn Plugin>>, OwnCommands) {
         Box::new(valid_reply::ValidReply::new()),
         Box::new(new_guild_settings::NewGuildSettings::new()),
         Box::new(silent),
+        Box::new(fake_deafen),
+        Box::new(crate::tor_vpn::TorVpnPlugin::new()),
         Box::new(anonymise_file_names::AnonymiseFileNames::new()),
         Box::new(keyword_notify),
         Box::new(relationship_notifier::RelationshipNotifier::new()),
@@ -207,6 +211,9 @@ fn listed(plugin: &dyn Plugin) -> PluginInfo {
         "fix_images_quality" => {
             "Load attached images as they were uploaded, once the option on its page is on. They \
              load slower and use more data"
+        }
+        fake_deafen::PLUGIN_ID => {
+            "Fake mute and fake deafen in voice calls while keeping audio active (rewrites outbound gateway op 4 VOICE_STATE_UPDATE)"
         }
         client_theme::PLUGIN_ID => {
             "Discord in a colour you choose, or in the colours of a Veilcord theme. For Discord's \

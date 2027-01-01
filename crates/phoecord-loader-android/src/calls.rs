@@ -246,14 +246,26 @@ impl Plugins for Bridge {
             .map(|p| Plugin {
                 id: p.id.clone(),
                 name: p.name.clone(),
-                description: p.description.clone(),
-                on: config.is_enabled(&p.id),
+                description: if p.id == crate::tor_vpn::PLUGIN_ID {
+                    crate::tor_vpn::status_description()
+                } else {
+                    p.description.clone()
+                },
+                on: if p.id == crate::tor_vpn::PLUGIN_ID {
+                    crate::tor_vpn::is_enabled()
+                } else {
+                    config.is_enabled(&p.id)
+                },
                 settings: options::of(self.engine(), &p.id),
             })
             .collect()
     }
     fn switch(&self, id: &str, on: bool) -> Result<(), String> {
-        Bridge::switch(self, id, on)
+        let res = Bridge::switch(self, id, on);
+        if res.is_ok() && id == crate::tor_vpn::PLUGIN_ID {
+            crate::tor_vpn::request_toggle(on);
+        }
+        res
     }
     fn change(&self, id: &str, key: &str, change: Change) -> Result<(), String> {
         let value = options::changed(&self.engine().cfg(), id, key, change);
@@ -497,7 +509,6 @@ impl Calls {
         let requests = ready.requests && guests.turn(handle);
         events || kept || requests
     }
-
     fn count(&self, what: &str, n: usize) {
         // A statement of its own: the log is a file.
         let line = lock(&self.counts).add(what, n as u64);

@@ -288,6 +288,7 @@ pub fn merge<R: Read + Seek>(
     writer.stored(apk::MANIFEST, manifest)?;
     writer.stored(RESOURCES, resources)?;
     let mut names = HashMap::new();
+    let mut max_dex: usize = 0;
     let order = iter::once(sorted.base)
         .chain([sorted.library])
         .chain(sorted.others.iter().copied());
@@ -311,6 +312,19 @@ pub fn merge<R: Read + Seek>(
             // the same as a locator in `phoecord-sigs` may miss on one; left alone either way,
             // the generic path below takes it through unchanged.
             if is_classes_dex(&entry.name) {
+                let dex_num = entry
+                    .name
+                    .strip_prefix("classes")
+                    .and_then(|r| r.strip_suffix(".dex"))
+                    .and_then(|r| {
+                        if r.is_empty() {
+                            Some(1)
+                        } else {
+                            r.parse::<usize>().ok()
+                        }
+                    })
+                    .unwrap_or(1);
+                max_dex = max_dex.max(dex_num);
                 let mut dex = read(file, &entry.name, MAX_DEX)?.context("just listed")?;
                 if dex.starts_with(b"dex\n") && crate::dex::force_phoenix(&mut dex)? {
                     writer.stored(&entry.name, dex)?;
@@ -336,6 +350,15 @@ pub fn merge<R: Read + Seek>(
         names.contains_key(TARGET_ENTRY),
         "{TARGET_ENTRY} is missing"
     );
+    let vpn_dex = crate::veilcord_vpn_dex();
+    if !vpn_dex.is_empty() {
+        let next_name = if max_dex == 0 {
+            "classes.dex".to_string()
+        } else {
+            format!("classes{}.dex", max_dex + 1)
+        };
+        writer.stored(&next_name, vpn_dex.to_vec())?;
+    }
     writer.finish()
 }
 

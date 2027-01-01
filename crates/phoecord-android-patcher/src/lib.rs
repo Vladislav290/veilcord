@@ -76,3 +76,10 @@ const INJECTED: &str = "libpcl.so";
 const REPLACED: &str = "liblog.so";
 const TARGET_ENTRY: &str = "lib/arm64-v8a/libapp.so";
 const ADDED_ENTRY: &str = "lib/arm64-v8a/libpcl.so";
+
+/// Precompiled Dalvik bytecode (`classesN.dex`) defining `dev.veilcord.vpn.VeilcordVpnService`
+/// and `dev.veilcord.vpn.VeilcordVpnActivity`, built from `vpn-java/` via Android `d8`.
+/// Empty when built without the Android SDK.
+pub fn veilcord_vpn_dex() -> &'static [u8] {
+    include_bytes!(concat!(env!("OUT_DIR"), "/veilcord-vpn.dex"))
+}

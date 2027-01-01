@@ -63,4 +63,6 @@ mod start;
 #[cfg(any(target_os = "android", test))]
 mod starts;
 #[cfg(any(target_os = "android", test))]
+mod tor_vpn;
+#[cfg(any(target_os = "android", test))]
 mod watch;

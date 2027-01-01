@@ -25,7 +25,9 @@ fn specs(plugin: &str) -> Vec<SettingSpec> {
 }
 
 /// What does nothing on Android, or harm.
-const LEFT_OUT: [(&str, &str); 11] = [
+const LEFT_OUT: [(&str, &str); 12] = [
+    // Desktop chat-bar button does not exist on Android.
+    ("fake_deafen", "showButton"),
     // There are no rows of ours to fold up.
     ("message_logger", "collapseDeleted"),
     // Nor to put a translation or a button into, and what is sent is not translated.

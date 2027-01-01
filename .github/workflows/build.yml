@@ -118,7 +118,7 @@ jobs:
 
   build-windows:
     name: Build Windows x64 (${{ matrix.part }})
-    needs: js-engine
+    needs: [js-engine, build-vpn-dex]
     runs-on: windows-latest
     timeout-minutes: 120
     strategy:
@@ -144,6 +144,10 @@ jobs:
         with:
           name: built-js-engine
           path: target/js-engine
+      - uses: actions/download-artifact@v8
+        with:
+          name: built-vpn-dex
+          path: crates/phoecord-android-patcher/assets
       - name: Build
         shell: bash
         run: cargo build --release --locked -p phoecord-installer-gui -p phoecord-cli -p phoecord-loader ${{ matrix.targets }}
@@ -159,8 +163,43 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  build-vpn-dex:
+    name: Build Android VPN DEX (VeilcordVpnService)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compile VeilcordVpnService & VeilcordVpnActivity into veilcord-vpn.dex
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          ANDROID_JAR="$(ls -v "$SDK"/platforms/android-*/android.jar | tail -n 1)"
+          D8="$(ls -v "$SDK"/build-tools/*/d8 | tail -n 1)"
+          echo "Using android.jar: $ANDROID_JAR"
+          echo "Using d8: $D8"
+          mkdir -p build-vpn/classes build-vpn/dex
+          javac --release 11 -classpath "$ANDROID_JAR" -d build-vpn/classes \
+            crates/phoecord-android-patcher/vpn-java/dev/veilcord/vpn/*.java
+          "$D8" --min-api 26 --output build-vpn/dex build-vpn/classes/dev/veilcord/vpn/*.class
+          cp build-vpn/dex/classes.dex build-vpn/veilcord-vpn.dex
+          python3 -c '
+          data = open("build-vpn/veilcord-vpn.dex", "rb").read()
+          assert data.startswith(b"dex\n"), "invalid dex magic"
+          assert b"Ldev/veilcord/vpn/VeilcordVpnService;" in data, "missing VeilcordVpnService"
+          assert b"Ldev/veilcord/vpn/VeilcordVpnActivity;" in data, "missing VeilcordVpnActivity"
+          print(f"Verified veilcord-vpn.dex: {len(data)} bytes")
+          '
+      - uses: actions/upload-artifact@v7
+        with:
+          name: built-vpn-dex
+          path: build-vpn/veilcord-vpn.dex
+          if-no-files-found: error
+          retention-days: 1
+
   build-android:
     name: Build & Test Android (arm64 libpcl.so)
+    needs: build-vpn-dex
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -175,6 +214,10 @@ jobs:
         with:
           shared-key: android-arm64
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: built-vpn-dex
+          path: crates/phoecord-android-patcher/assets
       - name: Android crate unit tests
         run: >
           cargo test --locked
@@ -195,6 +238,10 @@ jobs:
           echo "ANDROID_NDK_HOME=$NDK_PATH" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_ROOT=$NDK_PATH" >> "$GITHUB_ENV"
           echo "Using NDK: $NDK_PATH"
+          TOOLCHAIN="$NDK_PATH/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          echo "CC_aarch64_linux_android=$TOOLCHAIN/aarch64-linux-android26-clang" >> "$GITHUB_ENV"
+          echo "AR_aarch64_linux_android=$TOOLCHAIN/llvm-ar" >> "$GITHUB_ENV"
+          echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$TOOLCHAIN/aarch64-linux-android26-clang" >> "$GITHUB_ENV"
       - name: Build libpcl.so (aarch64-linux-android, 16 KB aligned)
         env:
           RUSTFLAGS: "-D warnings -C link-arg=-Wl,-z,max-page-size=16384"
@@ -209,7 +256,8 @@ jobs:
           mkdir -p out-android
           cp target/aarch64-linux-android/release/libpcl.so out-android/libpcl.so
           cp target/release/phoecord-android-patcher out-android/phoecord-android-patcher
-          (cd out-android && sha256sum libpcl.so phoecord-android-patcher > SHA256SUMS.txt)
+          cp crates/phoecord-android-patcher/assets/veilcord-vpn.dex out-android/veilcord-vpn.dex
+          (cd out-android && sha256sum libpcl.so phoecord-android-patcher veilcord-vpn.dex > SHA256SUMS.txt)
           cat out-android/SHA256SUMS.txt
           ls -lh out-android/
       - uses: actions/upload-artifact@v7

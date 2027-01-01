@@ -557,3 +557,160 @@ fn gif_names_finds_what_its_command_saved() {
     assert_eq!(shown["d"]["content"], "Saved :cat:.");
     assert_eq!(test.text(":cat:"), "https://a.com/cat");
 }
+
+#[test]
+fn fake_deafen_rewrites_outbound_voice_state_json_body_and_args() {
+    let t = on(p::fake_deafen::FakeDeafen::on_android());
+    let voice_state = json!({
+        "op": 4,
+        "d": {
+            "guild_id": "100",
+            "channel_id": "200",
+            "self_mute": false,
+            "self_deaf": false,
+            "self_video": false
+        }
+    });
+    let body = serde_json::to_vec(&voice_state).unwrap();
+
+    // Case 1: WebSocket.sendText with JSON in frame.body
+    let args = record(&[(NAMES.id, number(SOCKET))]);
+    let frame = Frame {
+        kind: wire::CALL,
+        module: NAMES.websocket.unwrap(),
+        method: NAMES.ws_send_text.unwrap(),
+        call_id: 7,
+        args: &args,
+        body: &body,
+    }
+    .encode()
+    .unwrap();
+    assert!(t.bridge.wants(&frame[..16]));
+    let Invoke::Replace(out) = t.bridge.on_invoke(Some(GUEST), &frame) else {
+        panic!("expected Invoke::Replace for JSON body");
+    };
+    let parsed = Frame::parse(&out).unwrap();
+    let v: Value = serde_json::from_slice(parsed.body).unwrap();
+    assert_eq!(v["op"], 4);
+    assert_eq!(v["d"]["self_mute"], true);
+    assert_eq!(v["d"]["self_deaf"], true);
+    assert_eq!(v["d"]["channel_id"], "200");
+
+    // Case 2: WebSocket.sendText with JSON in a string field of frame.args (empty body)
+    let args_with_text = record(&[
+        (NAMES.id, number(SOCKET)),
+        (RAW_LENGTH, string(&voice_state.to_string())),
+    ]);
+    let frame2 = Frame {
+        kind: wire::CALL,
+        module: NAMES.websocket.unwrap(),
+        method: NAMES.ws_send_text.unwrap(),
+        call_id: 8,
+        args: &args_with_text,
+        body: &[],
+    }
+    .encode()
+    .unwrap();
+    let Invoke::Replace(out2) = t.bridge.on_invoke(Some(GUEST), &frame2) else {
+        panic!("expected Invoke::Replace for JSON in args");
+    };
+    let parsed2 = Frame::parse(&out2).unwrap();
+    let mut found_json = None;
+    wire::Reader(parsed2.args)
+        .record(|field, val| {
+            if field == RAW_LENGTH {
+                found_json = val.str().map(str::to_owned);
+            } else {
+                val.skip()?;
+            }
+            Some(())
+        })
+        .unwrap();
+    let v2: Value = serde_json::from_str(&found_json.unwrap()).unwrap();
+    assert_eq!(v2["d"]["self_mute"], true);
+    assert_eq!(v2["d"]["self_deaf"], true);
+}
+
+#[test]
+fn fake_deafen_rewrites_outbound_voice_state_zlib_and_etf() {
+    use flate2::Compression;
+    use flate2::read::ZlibDecoder;
+    use flate2::write::ZlibEncoder;
+    use std::io::{Read, Write};
+
+    let t = on(p::fake_deafen::FakeDeafen::on_android());
+    let voice_state = json!({
+        "op": 4,
+        "d": {
+            "guild_id": "100",
+            "channel_id": "200",
+            "self_mute": false,
+            "self_deaf": false,
+            "self_video": false
+        }
+    });
+
+    // Case 3: WebSocket.sendBinary with zlib-compressed JSON
+    let mut enc = ZlibEncoder::new(Vec::new(), Compression::fast());
+    enc.write_all(&serde_json::to_vec(&voice_state).unwrap())
+        .unwrap();
+    let zbody = enc.finish().unwrap();
+    let args = record(&[(NAMES.id, number(SOCKET))]);
+    let zframe = Frame {
+        kind: wire::CALL,
+        module: NAMES.websocket.unwrap(),
+        method: NAMES.ws_send_binary.unwrap(),
+        call_id: 9,
+        args: &args,
+        body: &zbody,
+    }
+    .encode()
+    .unwrap();
+    let Invoke::Replace(zout) = t.bridge.on_invoke(Some(GUEST), &zframe) else {
+        panic!("expected Invoke::Replace for zlib body");
+    };
+    let zparsed = Frame::parse(&zout).unwrap();
+    let mut inflated = Vec::new();
+    ZlibDecoder::new(zparsed.body)
+        .read_to_end(&mut inflated)
+        .unwrap();
+    let zv: Value = serde_json::from_slice(&inflated).unwrap();
+    assert_eq!(zv["d"]["self_mute"], true);
+    assert_eq!(zv["d"]["self_deaf"], true);
+
+    // Case 4: WebSocket.sendBinary with raw ETF (0x83) map
+    let mut etf_body = vec![131, 116, 0, 0, 0, 2];
+    etf_body.extend_from_slice(&[109, 0, 0, 0, 2, b'o', b'p', 97, 4]);
+    etf_body.extend_from_slice(&[109, 0, 0, 0, 1, b'd', 116, 0, 0, 0, 5]);
+    for (k, v_str) in [("guild_id", "100"), ("channel_id", "200")] {
+        etf_body.push(109);
+        etf_body.extend_from_slice(&(k.len() as u32).to_be_bytes());
+        etf_body.extend_from_slice(k.as_bytes());
+        etf_body.push(109);
+        etf_body.extend_from_slice(&(v_str.len() as u32).to_be_bytes());
+        etf_body.extend_from_slice(v_str.as_bytes());
+    }
+    for k in ["self_mute", "self_deaf", "self_video"] {
+        etf_body.push(109);
+        etf_body.extend_from_slice(&(k.len() as u32).to_be_bytes());
+        etf_body.extend_from_slice(k.as_bytes());
+        etf_body.extend_from_slice(&[119, 5, b'f', b'a', b'l', b's', b'e']);
+    }
+
+    let etf_frame = Frame {
+        kind: wire::CALL,
+        module: NAMES.websocket.unwrap(),
+        method: NAMES.ws_send_binary.unwrap(),
+        call_id: 10,
+        args: &args,
+        body: &etf_body,
+    }
+    .encode()
+    .unwrap();
+    let Invoke::Replace(etf_out) = t.bridge.on_invoke(Some(GUEST), &etf_frame) else {
+        panic!("expected Invoke::Replace for ETF body");
+    };
+    let etf_parsed = Frame::parse(&etf_out).unwrap();
+    assert_eq!(etf_parsed.body[0], 131);
+    assert!(etf_parsed.body.windows(4).filter(|w| *w == b"true").count() >= 2);
+}
