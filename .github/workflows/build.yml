@@ -144,10 +144,6 @@ jobs:
         with:
           name: built-js-engine
           path: target/js-engine
-      - uses: actions/download-artifact@v8
-        with:
-          name: built-android-so
-          path: target/android
       - name: Build
         shell: bash
         run: cargo build --release --locked -p phoecord-installer-gui -p phoecord-cli -p phoecord-loader ${{ matrix.targets }}
@@ -247,6 +243,10 @@ jobs:
         with:
           name: built-js-engine
           path: target/js-engine
+      - uses: actions/download-artifact@v8
+        with:
+          name: built-android-so
+          path: target/android
       - name: Verify and package
         run: |
           set -euo pipefail

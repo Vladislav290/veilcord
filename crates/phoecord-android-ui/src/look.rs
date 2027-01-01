@@ -40,11 +40,11 @@ impl Default for Palette {
     /// Discord's dark theme, for what is not found on the screen.
     fn default() -> Self {
         Palette {
-            page: 0xff1c_172e,
-            row: 0x1a8b_6cff,
-            row_active: 0x268b_6cff,
-            text: 0xffcf_c6f5,
-            muted: 0xff9a_8ec7,
+            page: 0xff24_2429,
+            row: 0x1497_979f,
+            row_active: 0x12ff_ffff,
+            text: 0xfffb_fbfb,
+            muted: 0xffab_acb2,
         }
     }
 }
