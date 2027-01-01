@@ -295,7 +295,8 @@ jobs:
         with:
           name: built-android-so
           path: target/android
-      - name: Verify and package        run: |
+      - name: Verify and package
+        run: |
           set -euo pipefail
           mkdir -p target/release
           for f in window cli-loader; do tar -xf "built/built-$f.tar" -C target/release; done
