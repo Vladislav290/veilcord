@@ -572,12 +572,72 @@ mod android_impl {
         }
     }
 
-    pub fn stop_vpn() {
+    /// Stops only the native side. Called by the Java service itself, which must not be told
+    /// to stop in return.
+    fn stop_runtime() {
         let prev = lock(active()).take();
         if let Some(vpn) = prev {
             let _ = vpn.shutdown_tx.send(true);
             vpn.runtime.shutdown_background();
         }
+    }
+
+    /// The service that owns the TUN, kept to exempt Tor's own sockets from the VPN.
+    struct ServiceRef(usize);
+
+    impl ServiceRef {
+        unsafe fn new(jenv: *mut JNIEnv, service: jni_sys::jobject) -> Option<Self> {
+            if service.is_null() {
+                return None;
+            }
+            // SAFETY: the JNI caller gives a live reference.
+            let g = unsafe { env::jni!(jenv, NewGlobalRef, service) };
+            if unsafe { env::clear_exception(jenv) } || g.is_null() {
+                None
+            } else {
+                Some(Self(g as usize))
+            }
+        }
+
+        fn protect(&self, fd: RawFd) -> bool {
+            let mut protected = false;
+            // SAFETY: the global reference lives as long as this value.
+            let result = unsafe {
+                with_attached_env(|jenv| {
+                    let vpn = env::system_class(jenv, c"android/net/VpnService")?;
+                    let mid = env::method(jenv, vpn, c"protect", c"(I)Z")?;
+                    let arg = jni_sys::jvalue { i: fd };
+                    let ok = env::jni!(
+                        jenv,
+                        CallBooleanMethodA,
+                        self.0 as jni_sys::jobject,
+                        mid,
+                        &arg
+                    );
+                    let failed = env::clear_exception(jenv);
+                    env::jni!(jenv, DeleteLocalRef, vpn);
+                    protected = !failed && ok;
+                    Ok(())
+                })
+            };
+            result.is_ok() && protected
+        }
+    }
+
+    impl Drop for ServiceRef {
+        fn drop(&mut self) {
+            // SAFETY: this value owns the global reference.
+            let _ = unsafe {
+                with_attached_env(|jenv| {
+                    env::jni!(jenv, DeleteGlobalRef, self.0 as jni_sys::jobject);
+                    Ok(())
+                })
+            };
+        }
+    }
+
+    pub fn stop_vpn() {
+        stop_runtime();
         let _ = unsafe {
             with_attached_env(|jenv| {
                 let app = current_application(jenv)?;
@@ -611,13 +671,14 @@ mod android_impl {
                 let _ = env::jni!(jenv, CallObjectMethod, intent, set_cls, app, svc_name);
                 let _ = env::clear_exception(jenv);
                 let ctx_cls = env::system_class(jenv, c"android/content/Context")?;
-                let start_svc = env::method(
+                let stop_svc = env::method(
                     jenv,
                     ctx_cls,
-                    c"startService",
-                    c"(Landroid/content/Intent;)Landroid/content/ComponentName;",
+                    c"stopService",
+                    c"(Landroid/content/Intent;)Z",
                 )?;
-                let _ = env::jni!(jenv, CallObjectMethod, app, start_svc, intent);
+                let arg = jni_sys::jvalue { l: intent };
+                let _ = env::jni!(jenv, CallBooleanMethodA, app, stop_svc, &arg);
                 let _ = env::clear_exception(jenv);
                 Ok(())
             })
@@ -683,8 +744,28 @@ mod android_impl {
 
     struct TunConn {
         handle: SocketHandle,
-        to_tor: mpsc::Sender<Vec<u8>>,
+        to_tor: Option<mpsc::Sender<Vec<u8>>>,
         from_tor: mpsc::Receiver<Vec<u8>>,
+        pending: Vec<u8>,
+        sent: usize,
+        created: std::time::Instant,
+        task: Option<tokio::task::AbortHandle>,
+    }
+
+    impl Drop for TunConn {
+        fn drop(&mut self) {
+            if let Some(task) = self.task.take() {
+                task.abort();
+            }
+        }
+    }
+
+    /// Aborts the upload half when the download half ends.
+    struct AbortOnDrop(tokio::task::AbortHandle);
+    impl Drop for AbortOnDrop {
+        fn drop(&mut self) {
+            self.0.abort();
+        }
     }
 
     fn extract_tcp_syn_dst(pkt: &[u8]) -> Option<(IpAddress, u16)> {
@@ -723,8 +804,13 @@ mod android_impl {
         }
     }
 
-    fn start_vpn_runtime(tun_fd: RawFd, state_dir: PathBuf, cache_dir: PathBuf) {
-        stop_vpn();
+    fn start_vpn_runtime(
+        tun_fd: RawFd,
+        state_dir: PathBuf,
+        cache_dir: PathBuf,
+        service: Arc<ServiceRef>,
+    ) {
+        stop_runtime();
         ENABLED.store(true, Ordering::Release);
         set_state(TorVpnState::Bootstrapping {
             percent: 5,
@@ -758,7 +844,25 @@ mod android_impl {
                     return;
                 }
             };
-            let client = match TorClient::builder()
+            // Install the same TLS provider as the rest of the loader, unless one is there.
+            // The provider is marked deprecated by rustls for lacking post-quantum key exchange.
+            #[allow(deprecated)]
+            let provider = rustls::crypto::ring::default_provider();
+            let _ = provider.install_default();
+            let runtime = match tor_rtcompat::PreferredRuntime::current() {
+                Ok(r) => r,
+                Err(e) => {
+                    set_state(TorVpnState::Error(format!("Tor runtime error: {e}")));
+                    return;
+                }
+            };
+            let protect: crate::tor_protect::Protect =
+                Arc::new(move |fd| service.protect(fd));
+            let runtime = tor_rtcompat::RuntimeSubstExt::with_tcp_provider(
+                &runtime,
+                crate::tor_protect::ProtectedTcp::new(protect),
+            );
+            let client = match TorClient::with_runtime(runtime)
                 .config(cfg)
                 .bootstrap_behavior(BootstrapBehavior::Manual)
                 .create_unbootstrapped_async()
@@ -860,6 +964,14 @@ mod android_impl {
 
         let mut iface = Interface::new(iface_cfg, &mut dev, now_smol());
         iface.set_any_ip(true);
+        // AnyIP accepts packets for other addresses only when these routes point at the
+        // interface's own addresses.
+        let _ = iface
+            .routes_mut()
+            .add_default_ipv4_route(Ipv4Address::new(10, 89, 0, 2));
+        let _ = iface
+            .routes_mut()
+            .add_default_ipv6_route(Ipv6Address::new(0xfd89, 0, 0, 0, 0, 0, 0, 2));
         iface.update_ip_addrs(|addrs| {
             let _ = addrs.push(IpCidr::new(IpAddress::v4(10, 89, 0, 2), 32));
             let _ = addrs.push(IpCidr::new(
@@ -910,52 +1022,70 @@ mod android_impl {
                                 continue;
                             }
                             if let Some(dialer) = connector.read().ok().and_then(|g| g.clone()) {
-                                let rx_buf = tcp::SocketBuffer::new(vec![0; 32 * 1024]);
-                                let tx_buf = tcp::SocketBuffer::new(vec![0; 32 * 1024]);
-                                let mut sock = tcp::Socket::new(rx_buf, tx_buf);
                                 let listen_ep = IpListenEndpoint {
                                     addr: Some(dst_ip),
                                     port: dst_port,
                                 };
-                                if sock.listen(listen_ep).is_ok() {
-                                    let handle = sockets.add(sock);
-                                    let (to_tor_tx, mut to_tor_rx) = mpsc::channel::<Vec<u8>>(32);
-                                    let (from_tor_tx, from_tor_rx) = mpsc::channel::<Vec<u8>>(32);
-                                    conns.push(TunConn {
-                                        handle,
-                                        to_tor: to_tor_tx,
-                                        from_tor: from_tor_rx,
-                                    });
-                                    rt.spawn(async move {
-                                        let Ok(stream) = dialer(host, dst_port).await else {
-                                            return;
-                                        };
-                                        let (mut r, mut w) = tokio::io::split(stream);
-                                        let write_task = tokio::spawn(async move {
-                                            while let Some(chunk) = to_tor_rx.recv().await {
-                                                if w.write_all(&chunk).await.is_err() {
-                                                    break;
-                                                }
-                                            }
-                                            let _ = w.shutdown().await;
-                                        });
-                                        let mut tmp = vec![0u8; 8192];
-                                        loop {
-                                            match r.read(&mut tmp).await {
-                                                Ok(0) | Err(_) => break,
-                                                Ok(n) => {
-                                                    if from_tor_tx
-                                                        .send(tmp[..n].to_vec())
-                                                        .await
-                                                        .is_err()
-                                                    {
+                                let waiting = conns.iter().any(|c| {
+                                    let other = sockets.get::<tcp::Socket>(c.handle);
+                                    other.state() == TcpState::Listen
+                                        && other.listen_endpoint() == listen_ep
+                                });
+                                if !waiting && conns.len() < 256 {
+                                    let rx_buf = tcp::SocketBuffer::new(vec![0; 32 * 1024]);
+                                    let tx_buf = tcp::SocketBuffer::new(vec![0; 32 * 1024]);
+                                    let mut sock = tcp::Socket::new(rx_buf, tx_buf);
+                                    if sock.listen(listen_ep).is_ok() {
+                                        let handle = sockets.add(sock);
+                                        let (to_tor_tx, mut to_tor_rx) =
+                                            mpsc::channel::<Vec<u8>>(32);
+                                        let (from_tor_tx, from_tor_rx) =
+                                            mpsc::channel::<Vec<u8>>(32);
+                                        let task = rt.spawn(async move {
+                                            let Ok(Ok(stream)) = tokio::time::timeout(
+                                                Duration::from_secs(60),
+                                                dialer(host, dst_port),
+                                            )
+                                            .await
+                                            else {
+                                                return;
+                                            };
+                                            let (mut r, mut w) = tokio::io::split(stream);
+                                            let write_task = tokio::spawn(async move {
+                                                while let Some(chunk) = to_tor_rx.recv().await {
+                                                    if w.write_all(&chunk).await.is_err() {
                                                         break;
                                                     }
                                                 }
+                                                let _ = w.shutdown().await;
+                                            });
+                                            let _guard = AbortOnDrop(write_task.abort_handle());
+                                            let mut tmp = vec![0u8; 8192];
+                                            loop {
+                                                match r.read(&mut tmp).await {
+                                                    Ok(0) | Err(_) => break,
+                                                    Ok(n) => {
+                                                        if from_tor_tx
+                                                            .send(tmp[..n].to_vec())
+                                                            .await
+                                                            .is_err()
+                                                        {
+                                                            break;
+                                                        }
+                                                    }
+                                                }
                                             }
-                                        }
-                                        write_task.abort();
-                                    });
+                                        });
+                                        conns.push(TunConn {
+                                            handle,
+                                            to_tor: Some(to_tor_tx),
+                                            from_tor: from_tor_rx,
+                                            pending: Vec::new(),
+                                            sent: 0,
+                                            created: std::time::Instant::now(),
+                                            task: Some(task.abort_handle()),
+                                        });
+                                    }
                                 }
                             }
                         }
@@ -972,27 +1102,66 @@ mod android_impl {
             // Pump data between smoltcp TCP sockets and Arti Tor channels
             conns.retain_mut(|c| {
                 let sock = sockets.get_mut::<tcp::Socket>(c.handle);
-                if sock.can_recv() {
+                // Take bytes from the app only when the queue to Tor has room for them.
+                for _ in 0..8 {
+                    if !sock.can_recv() {
+                        break;
+                    }
+                    let Some(to_tor) = c.to_tor.as_ref() else {
+                        break;
+                    };
+                    let Ok(permit) = to_tor.try_reserve() else {
+                        break;
+                    };
                     let mut tmp = vec![0u8; 4096];
-                    if let Ok(n) = sock.recv_slice(&mut tmp) {
-                        if n > 0 {
+                    match sock.recv_slice(&mut tmp) {
+                        Ok(n) if n > 0 => {
                             tmp.truncate(n);
-                            let _ = c.to_tor.try_send(tmp);
+                            permit.send(tmp);
                         }
+                        _ => break,
                     }
                 }
-                while sock.can_send() {
-                    match c.from_tor.try_recv() {
-                        Ok(data) => {
-                            let _ = sock.send_slice(&data);
+                // The app closed its sending half: pass that on to Tor.
+                if matches!(sock.state(), TcpState::CloseWait | TcpState::LastAck)
+                    && !sock.can_recv()
+                {
+                    c.to_tor = None;
+                }
+                loop {
+                    if c.sent < c.pending.len() {
+                        if !sock.can_send() {
+                            break;
                         }
+                        match sock.send_slice(&c.pending[c.sent..]) {
+                            Ok(n) if n > 0 => {
+                                c.sent += n;
+                                continue;
+                            }
+                            _ => break,
+                        }
+                    }
+                    c.pending.clear();
+                    c.sent = 0;
+                    match c.from_tor.try_recv() {
+                        Ok(data) => c.pending = data,
                         Err(mpsc::error::TryRecvError::Empty) => break,
                         Err(mpsc::error::TryRecvError::Disconnected) => {
-                            sock.close();
+                            if matches!(sock.state(), TcpState::Listen | TcpState::SynReceived) {
+                                sock.abort();
+                            } else {
+                                sock.close();
+                            }
                             break;
                         }
                     }
                 }
+                if matches!(sock.state(), TcpState::Listen | TcpState::SynReceived)
+                    && c.created.elapsed() > Duration::from_secs(30)
+                {
+                    sock.abort();
+                }
+                // A reset or closed connection from the app's side: done.
                 let alive = sock.state() != TcpState::Closed;
                 if !alive {
                     sockets.remove(c.handle);
@@ -1031,17 +1200,36 @@ mod android_impl {
     pub unsafe extern "C" fn Java_dev_veilcord_vpn_VeilcordVpnService_nativeStartTorVpn(
         jenv: *mut JNIEnv,
         _class: jclass,
+        service: jni_sys::jobject,
         tun_fd: jint,
         state_dir: jstring,
         cache_dir: jstring,
     ) {
-        let Some(state) = (unsafe { jstring_to_string(jenv, state_dir) }) else {
-            return;
-        };
-        let Some(cache) = (unsafe { jstring_to_string(jenv, cache_dir) }) else {
-            return;
-        };
-        start_vpn_runtime(tun_fd as RawFd, PathBuf::from(state), PathBuf::from(cache));
+        let started = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            // SAFETY: the JNI caller gives live references for the duration of the call.
+            let state = unsafe { jstring_to_string(jenv, state_dir) };
+            let cache = unsafe { jstring_to_string(jenv, cache_dir) };
+            let service = unsafe { ServiceRef::new(jenv, service) };
+            match (state, cache, service) {
+                (Some(state), Some(cache), Some(service)) => {
+                    start_vpn_runtime(
+                        tun_fd as RawFd,
+                        PathBuf::from(state),
+                        PathBuf::from(cache),
+                        Arc::new(service),
+                    );
+                    true
+                }
+                _ => false,
+            }
+        }))
+        .unwrap_or(false);
+        if !started {
+            // SAFETY: ownership of the descriptor was transferred by Java.
+            unsafe { libc::close(tun_fd) };
+            ENABLED.store(false, Ordering::Release);
+            set_state(TorVpnState::Error("Could not start the Tor VPN".into()));
+        }
     }
 
     #[unsafe(no_mangle)]
@@ -1050,7 +1238,8 @@ mod android_impl {
         _class: jclass,
     ) {
         ENABLED.store(false, Ordering::Release);
-        stop_vpn();
+        let _ = std::panic::catch_unwind(stop_runtime);
+        set_state(TorVpnState::Off);
     }
 
     #[unsafe(no_mangle)]

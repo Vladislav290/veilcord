@@ -253,6 +253,49 @@ fn certificate_of(apk: &Path) -> String {
 }
 
 #[test]
+fn split_install_adds_the_vpn_to_the_base_apk() {
+    let fake = Fake::new();
+    let base_manifest = fixtures::xml(&crate::edit::tests::discord());
+    let split_manifest = fixtures::manifest(&Manifest {
+        package: "com.discord".into(),
+        split: Some("config.arm64_v8a".into()),
+        version_code: 359_024,
+        version_name: None,
+    });
+    write_zip(
+        &fake.apks[0],
+        &[
+            ("AndroidManifest.xml", &base_manifest, true),
+            ("classes.dex", b"first", false),
+            ("classes2.dex", b"second", false),
+        ],
+    );
+    write_zip(
+        &fake.apks[1],
+        &[
+            ("AndroidManifest.xml", &split_manifest, true),
+            (TARGET_ENTRY, &tiny_elf(&["liblog.so", "libc.so"]), false),
+        ],
+    );
+    let patched = fake.patch().unwrap();
+    let base = &patched.apks[0];
+    let split = &patched.apks[1];
+    assert_eq!(certificate_of(base), certificate_of(split));
+    assert_eq!(entry(split, "AndroidManifest.xml").unwrap(), split_manifest);
+    assert_eq!(entry(split, ADDED_ENTRY).unwrap(), fake.loader);
+    let dex = crate::veilcord_vpn_dex();
+    if dex.is_empty() {
+        assert_eq!(entry(base, "AndroidManifest.xml").unwrap(), base_manifest);
+        assert_eq!(entry(base, "classes3.dex"), None);
+    } else {
+        assert_eq!(entry(base, "classes3.dex").unwrap(), dex);
+        let manifest = entry(base, "AndroidManifest.xml").unwrap();
+        assert_eq!(manifest, crate::edit::split_base(&base_manifest).unwrap());
+        assert_ne!(manifest, base_manifest);
+    }
+}
+
+#[test]
 fn patches_aligns_and_signs_every_apk() {
     let fake = Fake::new();
     let mut steps = Vec::new();

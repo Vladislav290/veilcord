@@ -36,7 +36,7 @@ public final class VeilcordVpnService extends VpnService {
             return START_NOT_STICKY;
         }
         startTunnel();
-        return START_STICKY;
+        return START_NOT_STICKY;
     }
 
     private synchronized void startTunnel() {
@@ -73,7 +73,7 @@ public final class VeilcordVpnService extends VpnService {
         File cacheDir = new File(getCacheDir(), "veilcord-arti-cache");
         stateDir.mkdirs();
         cacheDir.mkdirs();
-        nativeStartTorVpn(fd, stateDir.getAbsolutePath(), cacheDir.getAbsolutePath());
+        nativeStartTorVpn(this, fd, stateDir.getAbsolutePath(), cacheDir.getAbsolutePath());
     }
 
     private synchronized void stopTunnel() {
@@ -100,7 +100,7 @@ public final class VeilcordVpnService extends VpnService {
         super.onDestroy();
     }
 
-    public static native void nativeStartTorVpn(int tunFd, String stateDir, String cacheDir);
+    public static native void nativeStartTorVpn(VpnService service, int tunFd, String stateDir, String cacheDir);
     public static native void nativeStopTorVpn();
     public static native void nativeOnVpnDenied();
     public static native void nativeOnVpnError(String message);
