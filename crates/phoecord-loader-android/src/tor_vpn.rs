@@ -449,7 +449,7 @@ mod android_impl {
     {
         let vm = jvm::vm()?;
         let mut jenv: *mut JNIEnv = std::ptr::null_mut();
-        let get_env = (**vm).v1_4.GetEnv;
+        let get_env = unsafe { (**vm).v1_4.GetEnv };
         let status = unsafe {
             get_env(
                 vm,
@@ -459,7 +459,7 @@ mod android_impl {
         };
         let mut attached = false;
         if status == jni_sys::JNI_EDETACHED {
-            let attach = (**vm).v1_4.AttachCurrentThread;
+            let attach = unsafe { (**vm).v1_4.AttachCurrentThread };
             if unsafe {
                 attach(
                     vm,
@@ -477,7 +477,7 @@ mod android_impl {
         let res = f(jenv);
         let _ = unsafe { env::clear_exception(jenv) };
         if attached {
-            let detach = (**vm).v1_4.DetachCurrentThread;
+            let detach = unsafe { (**vm).v1_4.DetachCurrentThread };
             let _ = unsafe { detach(vm) };
         }
         res
@@ -715,7 +715,7 @@ mod android_impl {
                 }
                 let mut ip = [0u8; 16];
                 ip.copy_from_slice(&pkt[24..40]);
-                let dst = IpAddress::Ipv6(Ipv6Address::from_bytes(&ip));
+                let dst = IpAddress::Ipv6(Ipv6Address::from_octets(ip));
                 let port = u16::from_be_bytes([pkt[42], pkt[43]]);
                 Some((dst, port))
             }
