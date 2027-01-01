@@ -1,0 +1,31 @@
+[workspace]
+
+[package]
+name = "veilcord-core"
+version = "1.0.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "Embedded Rust Tor (Arti) and Privacy Guard core for Veilcord Android"
+
+[lib]
+name = "veilcord_core"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+arti-client = { version = "0.49", default-features = false, features = ["tokio", "rustls", "static-sqlite", "compression"] }
+futures = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "sync", "time", "macros"] }
+tracing = "0.1"
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+android_logger = "0.14"
+log = "0.4"
+
+[profile.release]
+lto = "thin"
+strip = true
+opt-level = "s"
+codegen-units = 1
