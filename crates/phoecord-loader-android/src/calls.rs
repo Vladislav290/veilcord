@@ -246,8 +246,16 @@ impl Plugins for Bridge {
             .map(|p| Plugin {
                 id: p.id.clone(),
                 name: p.name.clone(),
-                description: p.description.clone(),
-                on: config.is_enabled(&p.id),
+                description: if p.id == crate::tor_vpn::PLUGIN_ID {
+                    crate::tor_vpn::status_description()
+                } else {
+                    p.description.clone()
+                },
+                on: if p.id == crate::tor_vpn::PLUGIN_ID {
+                    crate::tor_vpn::is_enabled()
+                } else {
+                    config.is_enabled(&p.id)
+                },
                 settings: options::of(self.engine(), &p.id),
             })
             .collect()
