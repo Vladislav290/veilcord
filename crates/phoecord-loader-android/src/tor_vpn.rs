@@ -616,7 +616,7 @@ mod android_impl {
                     );
                     let failed = env::clear_exception(jenv);
                     env::jni!(jenv, DeleteLocalRef, vpn);
-                    protected = !failed && ok != 0;
+                    protected = !failed && ok;
                     Ok(())
                 })
             };
@@ -845,7 +845,10 @@ mod android_impl {
                 }
             };
             // Install the same TLS provider as the rest of the loader, unless one is there.
-            let _ = rustls::crypto::ring::default_provider().install_default();
+            // The provider is marked deprecated by rustls for lacking post-quantum key exchange.
+            #[allow(deprecated)]
+            let provider = rustls::crypto::ring::default_provider();
+            let _ = provider.install_default();
             let runtime = match tor_rtcompat::PreferredRuntime::current() {
                 Ok(r) => r,
                 Err(e) => {
@@ -857,7 +860,7 @@ mod android_impl {
                 Arc::new(move |fd| service.protect(fd));
             let runtime = tor_rtcompat::RuntimeSubstExt::with_tcp_provider(
                 &runtime,
-                crate::tor_protect::ProtectedTcp::new(runtime.clone(), protect),
+                crate::tor_protect::ProtectedTcp::new(protect),
             );
             let client = match TorClient::with_runtime(runtime)
                 .config(cfg)

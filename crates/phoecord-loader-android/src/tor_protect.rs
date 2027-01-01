@@ -10,29 +10,53 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
 
-use tor_rtcompat::{NetStreamProvider, PreferredRuntime, StreamOps};
+use tor_rtcompat::{NetStreamListener, NetStreamProvider, PreferredRuntime, StreamOps};
 
 pub type Protect = Arc<dyn Fn(i32) -> bool + Send + Sync>;
 
 #[derive(Clone)]
 pub struct ProtectedTcp {
-    inner: PreferredRuntime,
     protect: Protect,
 }
 
 impl ProtectedTcp {
-    pub fn new(inner: PreferredRuntime, protect: Protect) -> Self {
-        Self { inner, protect }
+    pub fn new(protect: Protect) -> Self {
+        Self { protect }
     }
 }
 
 pub struct ProtectedStream(tokio::net::TcpStream);
 
+/// This Tor client only makes outgoing connections.
+pub enum ProtectedListener {}
+pub enum ProtectedIncoming {}
+
+impl futures::Stream for ProtectedIncoming {
+    type Item = io::Result<(ProtectedStream, SocketAddr)>;
+
+    fn poll_next(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        match *self {}
+    }
+}
+
+impl NetStreamListener for ProtectedListener {
+    type Stream = ProtectedStream;
+    type Incoming = ProtectedIncoming;
+
+    fn incoming(self) -> Self::Incoming {
+        match self {}
+    }
+
+    fn local_addr(&self) -> io::Result<SocketAddr> {
+        match *self {}
+    }
+}
+
 type Fut<'a, T> = Pin<Box<dyn Future<Output = io::Result<T>> + Send + 'a>>;
 
 impl NetStreamProvider for ProtectedTcp {
     type Stream = ProtectedStream;
-    type Listener = <PreferredRuntime as NetStreamProvider>::Listener;
+    type Listener = ProtectedListener;
     type ConnectOptions = <PreferredRuntime as NetStreamProvider>::ConnectOptions;
     type ListenOptions = <PreferredRuntime as NetStreamProvider>::ListenOptions;
 
@@ -66,8 +90,8 @@ impl NetStreamProvider for ProtectedTcp {
 
     fn listen<'a, 'b, 'c, 'd>(
         &'a self,
-        addr: &'b SocketAddr,
-        options: &'c Self::ListenOptions,
+        _addr: &'b SocketAddr,
+        _options: &'c Self::ListenOptions,
     ) -> Fut<'d, Self::Listener>
     where
         'a: 'd,
@@ -75,7 +99,12 @@ impl NetStreamProvider for ProtectedTcp {
         'c: 'd,
         Self: 'd,
     {
-        Box::pin(self.inner.listen(addr, options))
+        Box::pin(async {
+            Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                "incoming Tor connections are not supported",
+            ))
+        })
     }
 }
 
