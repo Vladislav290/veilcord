@@ -747,7 +747,8 @@ mod android_impl {
 
         let (shutdown_tx, shutdown_rx) = watch::channel(false);
         let connector_slot: Arc<RwLock<Option<Arc<ConnectFn>>>> = Arc::new(RwLock::new(None));
-        // 1. Bootstrap Arti Tor in background task        let conn_for_boot = Arc::clone(&connector_slot);
+        // 1. Bootstrap Arti Tor in background task
+        let conn_for_boot = Arc::clone(&connector_slot);
         let mut cancel_boot = shutdown_rx.clone();
         runtime.spawn(async move {
             let cfg = match TorClientConfigBuilder::from_directories(state_dir, cache_dir).build() {
