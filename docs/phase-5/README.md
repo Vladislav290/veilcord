@@ -4,6 +4,15 @@ It began on 25.12.2026 as a trial: does PhoeCord's code run inside Discord Phoen
 
 > The rulings are in [`ai/ledger.md`](ai/ledger.md). How to work, and the reverse-engineering rules: [`../phase-3/AGENTS.md`](../phase-3/AGENTS.md).
 
+
+## Veilcord Android: Tor, Privacy Guard & Plugin Limits
+
+- **Rebrand & Themes:** Patched beside-mode package is `dev.veilcord.discord` (label `Veilcord`). Discord's Settings page shows **Veilcord** with purple switches (`#5B3DF0`) and includes the three Veilcord themes (`veilcord-violet`, `veilcord-pitch-black`, `veilcord-midnight-slate`) via ClientTheme.
+- **Privacy Guard (`NoTrack`):** Enabled by default in `libpcl.so`. Intercepts Discord's `/science` and `/metrics/v2` requests on the Phoenix Rust↔Java bridge and answers with `204`. **Honest limit:** Java-side SDKs that bypass the Phoenix bridge (Sentry crash reports from Java, AppsFlyer, Google/Firebase libraries, Mux video stats, and embedded webviews) are not intercepted by `NoTrack`.
+- **Fake Deafen / Fake Mute:** Not active on Android yet. `fake_deafen` requires intercepting outbound gateway `VOICE_STATE_UPDATE` (op 4) frames (`Event::Send`), and `phoecord-android-bridge` does not yet intercept client-sent gateway frames (`WebSocket.sendText`/`sendBinary`).
+- **Why Tor is NOT embedded inside `libpcl.so`:** Discord Phoenix's `libapp.so` has no HTTP/TCP/SSL stack of its own — all HTTP and WebSocket connections run in Discord's Java/Kotlin host, media/Java SDKs bypass the bridge, and voice/WebRTC runs in native C++ (`libdiscord.so`) over direct UDP sockets. An in-process Arti Tor client inside `libpcl.so` therefore cannot enforce a leak-free kill switch and would silently leak the real IP over Java sockets and native WebRTC/UDP.
+- **Recommended leak-free Tor setup on Android:** Use **Orbot in VPN Mode** (Android `VpnService`) with **Veilcord** (`dev.veilcord.discord`) selected in per-app routing. Android's kernel routes all UID traffic (Java + native C++ + DNS) through Tor and drops non-TCP UDP packets, preventing WebRTC IP leaks without fallback to direct connections.
+
 ## Status
 
 25.12.2026: **18 tasks, 15 closed.** 5.1.1 and 5.1.2 are answered; 5.1.3 (loader, patcher) and 5.2.1 (the shared code for Android) are built. 26.12.2026: **it works in an emulator.** Inside Phoenix 359.24 (Android 15, arm64, on an Apple Silicon Mac) the loader starts, the hooks are in, NoTrack answers `/science` and MessageLogger keeps deleted messages. What only a phone can tell is left of 5.1.4: nobody has run it on a real phone with Phoenix yet. **The trial ended with a yes**: stage 5.4 is the way to a version for users.

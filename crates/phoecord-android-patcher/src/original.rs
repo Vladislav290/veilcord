@@ -41,7 +41,7 @@ impl fmt::Display for Unfit {
         match self {
             Self::NotApk(why) => write!(f, "not an APK: {why}"),
             Self::OtherPackage => f.write_str("not an APK of Discord"),
-            Self::Patched => f.write_str("already patched with PhoeCord"),
+            Self::Patched => f.write_str("already patched with Veilcord"),
             Self::Signature(why) => write!(f, "not as its signer left it: {why}"),
         }
     }

@@ -196,7 +196,7 @@ fn listed(plugin: &dyn Plugin) -> PluginInfo {
             "Hide Shop and Quests in Discord's settings. Discord's other offers are still there"
         }
         BADGES => {
-            "Show PhoeCord's badges in the profiles of people who asked for one. The list comes \
+            "Show Veilcord's badges in the profiles of people who asked for one. The list comes \
              from GitHub, once an hour at most"
         }
         "review_db" => {
@@ -209,7 +209,7 @@ fn listed(plugin: &dyn Plugin) -> PluginInfo {
              load slower and use more data"
         }
         client_theme::PLUGIN_ID => {
-            "Discord in a colour you choose, or in the colours of a PhoeCord theme. For Discord's \
+            "Discord in a colour you choose, or in the colours of a Veilcord theme. For Discord's \
              own theme Dark: the others stay as they are. /phoecord clienttheme takes any colour"
         }
         _ => return info,

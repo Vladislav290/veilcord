@@ -18,7 +18,7 @@ const ICON_CHEVRON: &str = "res://ic_mana_chevron_small_right";
 const ICON_BACK: &str = "res://ic_mana_arrow_large_left";
 
 /// The colours of Discord's switches, the same in its dark and light themes.
-const SWITCH_ON: i64 = 0xff58_65f2;
+const SWITCH_ON: i64 = 0xff5b_3df0;
 const SWITCH_OFF: i64 = 0x1f00_0000;
 const SWITCH_BORDER_ON: i64 = 0x1f97_979f;
 const SWITCH_BORDER_OFF: i64 = 0x3397_979f;
@@ -40,11 +40,11 @@ impl Default for Palette {
     /// Discord's dark theme, for what is not found on the screen.
     fn default() -> Self {
         Palette {
-            page: 0xff24_2429,
-            row: 0x1497_979f,
-            row_active: 0x12ff_ffff,
-            text: 0xfffb_fbfb,
-            muted: 0xffab_acb2,
+            page: 0xff1c_172e,
+            row: 0x1a8b_6cff,
+            row_active: 0x268b_6cff,
+            text: 0xffcf_c6f5,
+            muted: 0xff9a_8ec7,
         }
     }
 }

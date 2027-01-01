@@ -114,7 +114,7 @@ pub fn certificate<F: Read + Seek>(file: &mut F, discord: &str) -> anyhow::Resul
     }
     ensure!(
         known > 0,
-        "it is signed in a way PhoeCord does not know: {}",
+        "it is signed in a way Veilcord does not know: {}",
         signer
             .signatures
             .iter()

@@ -19,7 +19,7 @@ fn path() -> &'static str {
     })
 }
 
-const TAG: &std::ffi::CStr = c"PhoeCord";
+const TAG: &std::ffi::CStr = c"Veilcord";
 const INFO: c_int = 4;
 
 /// Errors (missing folder, no permission) are swallowed on purpose: a loader that cannot log must
