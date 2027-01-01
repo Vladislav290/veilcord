@@ -45,6 +45,17 @@ for f in LICENSE NOTICE docs/TERMS.md docs/TERMS.ru.md; do
 done
 if [ -d LICENSES ]; then cp -R LICENSES "$stage/"; fi
 
+# Official Tor Expert Bundle, downloaded and verified by scripts/package/fetch-tor.py.
+# Every Windows zip carries it: without VEILCORD_TOR_DIR the build fails.
+if [ -z "${VEILCORD_TOR_DIR:-}" ]; then
+  echo "::error::VEILCORD_TOR_DIR is not set: run scripts/package/fetch-tor.py and point VEILCORD_TOR_DIR at its output" >&2
+  exit 1
+fi
+for f in tor.exe geoip geoip6 bundle.json licenses/tor.txt; do
+  [ -f "$VEILCORD_TOR_DIR/$f" ] || { echo "::error::missing bundled Tor file: $f" >&2; exit 1; }
+done
+cp -R "$VEILCORD_TOR_DIR" "$stage/tor"
+
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
 rm -f "$out/$name"
@@ -64,8 +75,21 @@ fi
 
 # The launcher needs these three at fixed places; fail the release build if they are not there.
 "$py" - "$out/$name" <<'PY'
-import sys, zipfile
-names = zipfile.ZipFile(sys.argv[1]).namelist()
+import hashlib, json, sys, zipfile
+archive = zipfile.ZipFile(sys.argv[1])
+names = archive.namelist()
+for need in ("tor/tor.exe", "tor/geoip", "tor/geoip6", "tor/bundle.json", "tor/licenses/tor.txt"):
+    if need not in names:
+        sys.exit(f"::error::{need} is not in {sys.argv[1]}")
+manifest = json.loads(archive.read("tor/bundle.json"))
+if "tor.exe" not in manifest["files"]:
+    sys.exit("::error::tor/bundle.json does not list tor.exe")
+for name, expected in manifest["files"].items():
+    if "tor/" + name not in names:
+        sys.exit(f"::error::tor/{name} is listed in bundle.json but missing from the zip")
+    actual = hashlib.sha256(archive.read("tor/" + name)).hexdigest()
+    if actual != expected:
+        sys.exit(f"::error::SHA-256 mismatch for tor/{name}")
 for need in ("phoecord.exe", "phoecord-installer.exe", "loader/version.dll"):
     if need not in names:
         sys.exit(f"::error::{need} is not in {sys.argv[1]}")

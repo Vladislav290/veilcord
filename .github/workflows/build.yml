@@ -189,6 +189,9 @@ jobs:
           target/release/phoecord.exe --version
           target/release/phoecord.exe install examples/hello-plugin-js/plugin.js --yes
           ls "$PHOECORD_DATA"/plugins/*/plugin.js
+          python -I scripts/package/fetch-tor.py target/tor-bundle
+          target/tor-bundle/tor.exe --version
+          export VEILCORD_TOR_DIR="$PWD/target/tor-bundle"
           tag="dev-${GITHUB_SHA:0:7}"
           bash scripts/package/windows-zip.sh "$tag" out
           mv "out/phoecord-$tag-windows-x86_64.zip" "out/veilcord-$tag-windows-x86_64.zip"

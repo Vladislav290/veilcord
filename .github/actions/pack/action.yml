@@ -189,6 +189,8 @@ runs:
           # The Windows zip is also the app\ folder of PhoeCord Portable (github.com/Nanda070/
           # phoecord-portable): its launcher matches `^phoecord-.*-windows-x86_64\.zip$`, so the
           # name and the layout (no top folder, loader\version.dll) are a contract. Own script.
+          python -I scripts/package/fetch-tor.py target/tor-bundle
+          export VEILCORD_TOR_DIR="$PWD/target/tor-bundle"
           bash scripts/package/windows-zip.sh "$tag" out
           7z e -y -bso0 -ocheck/zip "out/phoecord-$tag-windows-x86_64.zip" libpcl.so
           cmp check/zip/libpcl.so target/android/libpcl.so
