@@ -341,6 +341,54 @@ impl App {
         }
     }
 
+    /// The three Veilcord themes, as a compact choice in Settings.
+    pub(crate) fn quick_themes(&mut self, ui: &mut egui::Ui) {
+        let dir = self.themes_dir();
+        let active_file = self.active_theme_file();
+        let key = Id::new("quick-theme-active");
+        let cached = ui
+            .ctx()
+            .data(|d| d.get_temp::<(Instant, Option<String>)>(key))
+            .filter(|(t, _)| t.elapsed() < REFRESH);
+        let active = match cached {
+            Some((_, a)) => a,
+            None => {
+                let a = cards(&dir, &active_file)
+                    .into_iter()
+                    .find(|c| c.active)
+                    .map(|c| c.id);
+                ui.ctx()
+                    .data_mut(|d| d.insert_temp(key, (Instant::now(), a.clone())));
+                a
+            }
+        };
+        let opts = [
+            ("veilcord-violet", "gui-min-theme-violet"),
+            ("veilcord-pitch-black", "gui-min-theme-black"),
+            ("veilcord-midnight-slate", "gui-min-theme-slate"),
+        ];
+        let labels: Vec<String> = opts.iter().map(|(_, k)| self.tr.t(k)).collect();
+        let cur = opts
+            .iter()
+            .position(|(id, _)| active.as_deref() == Some(*id))
+            .unwrap_or(usize::MAX);
+        if let Some(i) = widgets::tabs(ui, Id::new("quick-theme-seg"), &labels, cur, 10.0) {
+            self.phoecord_theme_pick(
+                ui.ctx(),
+                Pick::Apply(opts[i].0.to_string()),
+                &dir,
+                &active_file,
+            );
+            ui.ctx()
+                .data_mut(|d| d.remove::<(Instant, Option<String>)>(key));
+        }
+        ui.add_space(theme::S1);
+        let all = self.tr.t("gui-min-theme-all");
+        if Button::new(&all, Kind::Ghost).show(ui).clicked() {
+            self.go(ui.ctx(), crate::app::Tab::Themes);
+        }
+    }
+
     fn phoecord_theme_pick(
         &mut self,
         ctx: &egui::Context,

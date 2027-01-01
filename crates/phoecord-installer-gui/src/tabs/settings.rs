@@ -54,18 +54,23 @@ impl App {
                     ui.vertical(|ui| {
                         ui.set_width(260.0);
                         widgets::text(ui, title, theme::semibold(theme::T_BODY), color::TEXT);
-                        widgets::caption(ui, hint);
+                        if !hint.is_empty() {
+                            ui.add_space(theme::S1);
+                            widgets::caption(ui, hint);
+                        }
                     });
-                    ui.add_space(theme::S5);
+                    ui.add_space(theme::S4);
                     ui.vertical(|ui| control(self, ui));
                 });
             } else {
                 widgets::text(ui, title, theme::semibold(theme::T_BODY), color::TEXT);
-                widgets::caption(ui, hint);
+                if !hint.is_empty() {
+                    widgets::caption(ui, hint);
+                }
                 ui.add_space(theme::S2);
                 control(self, ui);
             }
-            ui.add_space(theme::S5);
+            ui.add_space(theme::S4);
         });
     }
 
@@ -73,7 +78,63 @@ impl App {
         let ctx = ui.ctx().clone();
         ctx.data_mut(|d| d.insert_temp(Id::new("setting-n"), 0usize));
         widgets::h1(ui, self.tr.t("gui-settings-title"));
-        ui.add_space(theme::S6);
+        ui.add_space(theme::S4);
+
+        // VeilTunnel (Tor / WireGuard + WebRTC UDP leak protection).
+        let t = self.tr.t("gui-veiltunnel-title");
+        let h = self.tr.t("gui-veiltunnel-hint");
+        self.setting(ui, &t, &h, |app, ui| {
+            use phoecord_core::veiltunnel::TunnelMode;
+            let opts = [
+                (TunnelMode::Off, app.tr.t("gui-veiltunnel-off")),
+                (TunnelMode::Tor, app.tr.t("gui-veiltunnel-tor")),
+                (TunnelMode::WireGuard, app.tr.t("gui-veiltunnel-wg")),
+            ];
+            let cur = opts
+                .iter()
+                .position(|(m, _)| *m == app.config.veiltunnel.mode)
+                .unwrap_or(0);
+            let labels: Vec<String> = opts.iter().map(|o| o.1.clone()).collect();
+            if let Some(i) = widgets::tabs(ui, Id::new("veiltunnel-mode-seg"), &labels, cur, 16.0) {
+                let mode = opts[i].0;
+                if let Err(e) = app.save_config(|c| c.veiltunnel.mode = mode) {
+                    let msg = app.tr.f("gui-pkg-err-io", &[("why", &e)]);
+                    app.toast(ui.ctx(), msg, Tone::Danger);
+                }
+            }
+            ui.add_space(theme::S2);
+            if app.config.veiltunnel.mode == TunnelMode::Tor {
+                app.tor_status(ui);
+                ui.add_space(theme::S2);
+                ui.horizontal(|ui| {
+                    let label = app.tr.t("gui-veiltunnel-block-udp");
+                    let on = app.config.veiltunnel.block_voice_udp_without_wg;
+                    if widgets::switch(ui, on, &label).clicked()
+                        && let Err(e) =
+                            app.save_config(|c| c.veiltunnel.block_voice_udp_without_wg = !on)
+                    {
+                        let msg = app.tr.f("gui-pkg-err-io", &[("why", &e)]);
+                        app.toast(ui.ctx(), msg, Tone::Danger);
+                    }
+                    ui.add_space(theme::S2);
+                    widgets::body(ui, label);
+                });
+            }
+            if app.config.veiltunnel.mode == TunnelMode::WireGuard {
+                ui.horizontal(|ui| {
+                    let label = app.tr.t("gui-veiltunnel-killswitch");
+                    let on = app.config.veiltunnel.enable_kill_switch;
+                    if widgets::switch(ui, on, &label).clicked()
+                        && let Err(e) = app.save_config(|c| c.veiltunnel.enable_kill_switch = !on)
+                    {
+                        let msg = app.tr.f("gui-pkg-err-io", &[("why", &e)]);
+                        app.toast(ui.ctx(), msg, Tone::Danger);
+                    }
+                    ui.add_space(theme::S2);
+                    widgets::body(ui, label);
+                });
+            }
+        });
 
         // Veilcord Privacy Center presets (Standard / Private / Maximum).
         let t = self.tr.t("gui-privacy-presets");
@@ -187,237 +248,70 @@ impl App {
             );
         });
 
-        // Interactive Network Log with Block / Unblock controls.
-        let t = self.tr.t("gui-netlog-title");
-        let h = self.tr.t("gui-netlog-hint");
+        // Voice: Fake Deafen and Fake Mute.
+        let t = self.tr.t("gui-min-voice");
+        let h = self.tr.t("gui-min-voice-hint");
         self.setting(ui, &t, &h, |app, ui| {
-            use phoecord_core::privacy::{NetworkStatus, global_network_log};
-            let recent = global_network_log().recent(8);
-            if recent.is_empty() {
-                widgets::caption(ui, app.tr.t("gui-netlog-empty"));
-            } else {
-                let block_lbl = app.tr.t("gui-netlog-block");
-                for entry in recent {
-                    ui.horizontal(|ui| {
-                        let tag = match entry.status {
-                            NetworkStatus::Allowed => "OK",
-                            NetworkStatus::Blocked => "BLOCKED",
-                        };
-                        widgets::caption(
-                            ui,
-                            format!("[{tag}] {} {} {}", entry.method, entry.host, entry.path),
-                        );
-                        if entry.status == NetworkStatus::Allowed
-                            && Button::new(&block_lbl, Kind::Ghost).show(ui).clicked()
-                        {
-                            let host = entry.host.clone();
-                            global_network_log().block_host(&host);
-                            let _ = app.save_config(|c| {
-                                if !c
-                                    .privacy
-                                    .blocked_hosts
-                                    .iter()
-                                    .any(|h| h.eq_ignore_ascii_case(&host))
-                                {
-                                    c.privacy.blocked_hosts.push(host.clone());
-                                }
-                            });
-                        }
-                    });
+            let enabled = app.config.switched_on("fake_deafen");
+            let mut rows = vec![("enabled", app.tr.t("gui-min-voice-enable"), enabled)];
+            if enabled {
+                for (key, label, alias) in [
+                    ("fakeDeafen", "gui-min-fake-deafen", "fake_deafen"),
+                    ("fakeMute", "gui-min-fake-mute", "fake_mute"),
+                ] {
+                    let table = app.config.plugins.get("fake_deafen");
+                    let on = table
+                        .and_then(|t| t.get(key).or_else(|| t.get(alias)))
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(true);
+                    rows.push((key, app.tr.t(label), on));
                 }
             }
-            let blocked = app.config.privacy.blocked_hosts.clone();
-            if !blocked.is_empty() {
-                ui.add_space(theme::S2);
-                widgets::caption(
-                    ui,
-                    app.tr.f(
-                        "gui-netlog-blocked-list",
-                        &[("count", &blocked.len().to_string())],
-                    ),
-                );
-                let unblock_lbl = app.tr.t("gui-netlog-unblock");
-                for host in blocked {
-                    ui.horizontal(|ui| {
-                        widgets::body(ui, &host);
-                        if Button::new(&unblock_lbl, Kind::Ghost).show(ui).clicked() {
-                            global_network_log().unblock_host(&host);
-                            let _ = app.save_config(|c| {
-                                c.privacy
-                                    .blocked_hosts
-                                    .retain(|h| !h.eq_ignore_ascii_case(&host));
-                            });
-                        }
-                    });
-                }
-            }
-        });
-
-        // VeilTunnel (Tor / WireGuard + WebRTC UDP leak protection).
-        let t = self.tr.t("gui-veiltunnel-title");
-        let h = self.tr.t("gui-veiltunnel-hint");
-        self.setting(ui, &t, &h, |app, ui| {
-            use phoecord_core::veiltunnel::TunnelMode;
-            let opts = [
-                (TunnelMode::Off, app.tr.t("gui-veiltunnel-off")),
-                (TunnelMode::Tor, app.tr.t("gui-veiltunnel-tor")),
-                (TunnelMode::WireGuard, app.tr.t("gui-veiltunnel-wg")),
-            ];
-            let cur = opts
-                .iter()
-                .position(|(m, _)| *m == app.config.veiltunnel.mode)
-                .unwrap_or(0);
-            let labels: Vec<String> = opts.iter().map(|o| o.1.clone()).collect();
-            if let Some(i) = widgets::tabs(ui, Id::new("veiltunnel-mode-seg"), &labels, cur, 16.0) {
-                let mode = opts[i].0;
-                if let Err(e) = app.save_config(|c| c.veiltunnel.mode = mode) {
-                    let msg = app.tr.f("gui-pkg-err-io", &[("why", &e)]);
-                    app.toast(ui.ctx(), msg, Tone::Danger);
-                }
-            }
-            ui.add_space(theme::S2);
-            ui.horizontal(|ui| {
-                let label = app.tr.t("gui-veiltunnel-block-udp");
-                let on = app.config.veiltunnel.block_voice_udp_without_wg;
-                if widgets::switch(ui, on, &label).clicked()
-                    && let Err(e) =
-                        app.save_config(|c| c.veiltunnel.block_voice_udp_without_wg = !on)
-                {
-                    let msg = app.tr.f("gui-pkg-err-io", &[("why", &e)]);
-                    app.toast(ui.ctx(), msg, Tone::Danger);
-                }
-                ui.add_space(theme::S2);
-                widgets::body(ui, label);
-            });
-            ui.add_space(theme::S1);
-            ui.horizontal(|ui| {
-                let label = app.tr.t("gui-veiltunnel-killswitch");
-                let on = app.config.veiltunnel.enable_kill_switch;
-                if widgets::switch(ui, on, &label).clicked()
-                    && let Err(e) = app.save_config(|c| c.veiltunnel.enable_kill_switch = !on)
-                {
-                    let msg = app.tr.f("gui-pkg-err-io", &[("why", &e)]);
-                    app.toast(ui.ctx(), msg, Tone::Danger);
-                }
-                ui.add_space(theme::S2);
-                widgets::body(ui, label);
-            });
-        });
-
-        // Language.
-        let t = self.tr.t("gui-settings-lang");
-        let h = self.tr.t("gui-settings-lang-hint");
-        self.setting(ui, &t, &h, |app, ui| {
-            let mut opts = vec![(None, app.tr.t("gui-settings-lang-system"))];
-            opts.extend(
-                LANGUAGES
-                    .iter()
-                    .map(|&(code, name)| (Some(code), name.to_string())),
-            );
-            let cur = app.config.language.clone();
-            let idx = opts
-                .iter()
-                .position(|(v, _)| v.map(str::to_string) == cur)
-                .unwrap_or(0);
-            let labels: Vec<String> = opts.iter().map(|o| o.1.clone()).collect();
-            let mut picked = None;
-            egui::ComboBox::from_id_salt("lang-pick")
-                .selected_text(&labels[idx])
-                .width(ui.available_width().min(260.0))
-                .show_ui(ui, |ui| {
-                    for (i, label) in labels.iter().enumerate() {
-                        if ui.selectable_label(i == idx, label.as_str()).clicked() {
-                            picked = Some(i);
+            for (key, label, on) in rows {
+                ui.horizontal(|ui| {
+                    if widgets::switch(ui, on, &label).clicked() {
+                        let result = app.save_config(|c| {
+                            if key == "enabled" {
+                                let _ = c.set_enabled("fake_deafen", !on);
+                            } else {
+                                let _ = c.set_plugin_bool("fake_deafen", key, !on);
+                            }
+                        });
+                        if let Err(e) = result {
+                            let msg = app.tr.f("gui-pkg-err-io", &[("why", &e)]);
+                            app.toast(ui.ctx(), msg, Tone::Danger);
                         }
                     }
+                    ui.add_space(theme::S2);
+                    widgets::body(ui, label);
                 });
-            if let Some(i) = picked {
-                let v = opts[i].0.map(str::to_string);
-                match app.save_config(|c| c.language = v.clone()) {
-                    Ok(()) => app.tr = Tr::new(v.as_deref()),
-                    Err(e) => {
-                        let t = app.tr.f("gui-pkg-err-io", &[("why", &e)]);
-                        app.toast(ui.ctx(), t, Tone::Danger);
-                    }
-                }
             }
         });
 
-        // Motion.
-        let t = self.tr.t("gui-settings-motion");
-        let h = self.tr.t("gui-settings-motion-hint");
-        self.setting(ui, &t, &h, |app, ui| {
-            ui.horizontal(|ui| {
-                let label = app.tr.t("gui-settings-motion-switch");
-                if widgets::switch(ui, app.reduce_motion, &label).clicked() {
-                    app.reduce_motion = !app.reduce_motion;
-                    motion::set_reduced(ui.ctx(), app.reduce_motion);
-                }
-                ui.add_space(theme::S2);
-                widgets::body(ui, label);
-            });
+        // Appearance.
+        let t = self.tr.t("gui-min-theme");
+        self.setting(ui, &t, "", |app, ui| {
+            app.quick_themes(ui);
         });
 
-        // Safe mode: after two starts that crashed or froze, one with every plugin off.
-        let t = self.tr.t("phoenix-pc-safe-mode");
-        let h = self.tr.t("phoenix-pc-safe-mode-hint");
-        self.setting(ui, &t, &h, |app, ui| {
-            ui.horizontal(|ui| {
-                let label = app.tr.t("phoenix-pc-safe-mode");
-                let on = app.config.phoenix.safe_mode;
-                if widgets::switch(ui, on, &label).clicked()
-                    && let Err(e) = app.save_config(|c| c.phoenix.safe_mode = !on)
-                {
-                    let t = app.tr.f("gui-pkg-err-io", &[("why", &e)]);
-                    app.toast(ui.ctx(), t, Tone::Danger);
+        // Plugins shortcut.
+        let t = self.tr.t("gui-min-plugins");
+        self.setting(ui, &t, "", |app, ui| {
+            let count = app
+                .builtin
+                .iter()
+                .filter(|m| app.config.is_enabled(&m.id))
+                .count();
+            ui.horizontal_wrapped(|ui| {
+                widgets::body(
+                    ui,
+                    app.tr
+                        .f("gui-min-plugins-count", &[("count", &count.to_string())]),
+                );
+                let label = app.tr.t("gui-min-plugins-open");
+                if Button::new(&label, Kind::Secondary).show(ui).clicked() {
+                    app.go(ui.ctx(), crate::app::Tab::Plugins);
                 }
-                ui.add_space(theme::S2);
-                widgets::body(ui, label);
-            });
-        });
-
-        // Gate-only (2.4.30): Discord Phoenix with the access gate's bypass and nothing else.
-        let t = self.tr.t("gui-settings-gate-only");
-        let h = self.tr.t("gui-settings-gate-only-hint");
-        self.setting(ui, &t, &h, |app, ui| {
-            use phoecord_proxy::config::GateOnly;
-            let opts = [
-                (GateOnly::Auto, app.tr.t("gui-settings-gate-only-auto")),
-                (GateOnly::On, app.tr.t("gui-settings-gate-only-on")),
-                (GateOnly::Off, app.tr.t("gui-settings-gate-only-off")),
-            ];
-            let cur = app.config.phoenix.gate_only;
-            let idx = opts.iter().position(|(v, _)| *v == cur).unwrap_or(0);
-            let labels: Vec<String> = opts.iter().map(|o| o.1.clone()).collect();
-            if let Some(i) = widgets::tabs(ui, Id::new("gate-only-seg"), &labels, idx, 16.0) {
-                let v = opts[i].0;
-                if let Err(e) = app.save_config(|c| c.phoenix.gate_only = v) {
-                    let t = app.tr.f("gui-pkg-err-io", &[("why", &e)]);
-                    app.toast(ui.ctx(), t, Tone::Danger);
-                }
-            }
-        });
-
-        // PDSTheme's UI sounds in the themes tab (3.1.2).
-        let t = self.tr.t("gui-settings-sounds");
-        let h = self.tr.t("gui-settings-sounds-hint");
-        self.setting(ui, &t, &h, |app, ui| {
-            ui.horizontal(|ui| {
-                let label = app.tr.t("gui-settings-sounds-switch");
-                let on = app.sounds.enabled();
-                if widgets::switch(ui, on, &label).clicked() {
-                    // PDSTheme: the "on" sound after turning them on, the "off" one before
-                    // turning them off.
-                    if on {
-                        app.sounds.play(Sfx::ToggleOff);
-                        app.sounds.set_enabled(false);
-                    } else {
-                        app.sounds.set_enabled(true);
-                        app.sounds.play(Sfx::ToggleOn);
-                    }
-                }
-                ui.add_space(theme::S2);
-                widgets::body(ui, label);
             });
         });
 
@@ -430,20 +324,23 @@ impl App {
                 widgets::caption(ui, app.tr.t("gui-settings-update-portable"));
                 return;
             }
-            ui.horizontal(|ui| {
-                let label = app.tr.t("gui-settings-update-switch");
-                let on = phoecord_installer::update::UPDATES_ENABLED
-                    && phoecord_installer::update::auto_enabled(&app.config.extra);
-                if widgets::switch(ui, on, &label).clicked()
-                    && let Err(e) =
-                        app.save_config(|c| phoecord_installer::update::set_auto(&mut c.extra, !on))
-                {
-                    let t = app.tr.f("gui-pkg-err-io", &[("why", &e)]);
-                    app.toast(ui.ctx(), t, Tone::Danger);
-                }
-                ui.add_space(theme::S2);
-                widgets::body(ui, label);
-            });
+            if phoecord_installer::update::UPDATES_ENABLED {
+                ui.horizontal(|ui| {
+                    let label = app.tr.t("gui-settings-update-switch");
+                    let on = phoecord_installer::update::UPDATES_ENABLED
+                        && phoecord_installer::update::auto_enabled(&app.config.extra);
+                    if widgets::switch(ui, on, &label).clicked()
+                        && let Err(e) = app.save_config(|c| {
+                            phoecord_installer::update::set_auto(&mut c.extra, !on)
+                        })
+                    {
+                        let t = app.tr.f("gui-pkg-err-io", &[("why", &e)]);
+                        app.toast(ui.ctx(), t, Tone::Danger);
+                    }
+                    ui.add_space(theme::S2);
+                    widgets::body(ui, label);
+                });
+            }
             ui.add_space(theme::S1);
             let version = phoecord_installer::veil_updater::VEILCORD_VERSION.to_string();
             let mut line = app
@@ -482,8 +379,6 @@ impl App {
             };
             widgets::caption(ui, checked.as_deref().unwrap_or(&line));
             ui.add_space(theme::S1);
-            widgets::caption(ui, app.tr.t("gui-updater-manual-note"));
-            ui.add_space(theme::S1);
             let label = app.tr.t("gui-settings-update-check");
             if Button::new(&label, Kind::Secondary)
                 .enabled(!app.update_check.is_checking())
@@ -507,6 +402,45 @@ impl App {
                 let col = Tone::Danger.colors().0;
                 let msg = app.tr.f("gui-update-failed", &[("why", e)]);
                 widgets::text(ui, msg, theme::regular(theme::T_CAPTION), col);
+            }
+        });
+
+        // Language.
+        let t = self.tr.t("gui-settings-lang");
+        let h = self.tr.t("gui-settings-lang-hint");
+        self.setting(ui, &t, &h, |app, ui| {
+            let mut opts = vec![(None, app.tr.t("gui-settings-lang-system"))];
+            opts.extend(
+                LANGUAGES
+                    .iter()
+                    .map(|&(code, name)| (Some(code), name.to_string())),
+            );
+            let cur = app.config.language.clone();
+            let idx = opts
+                .iter()
+                .position(|(v, _)| v.map(str::to_string) == cur)
+                .unwrap_or(0);
+            let labels: Vec<String> = opts.iter().map(|o| o.1.clone()).collect();
+            let mut picked = None;
+            egui::ComboBox::from_id_salt("lang-pick")
+                .selected_text(&labels[idx])
+                .width(ui.available_width().min(260.0))
+                .show_ui(ui, |ui| {
+                    for (i, label) in labels.iter().enumerate() {
+                        if ui.selectable_label(i == idx, label.as_str()).clicked() {
+                            picked = Some(i);
+                        }
+                    }
+                });
+            if let Some(i) = picked {
+                let v = opts[i].0.map(str::to_string);
+                match app.save_config(|c| c.language = v.clone()) {
+                    Ok(()) => app.tr = Tr::new(v.as_deref()),
+                    Err(e) => {
+                        let t = app.tr.f("gui-pkg-err-io", &[("why", &e)]);
+                        app.toast(ui.ctx(), t, Tone::Danger);
+                    }
+                }
             }
         });
 
@@ -569,67 +503,282 @@ impl App {
             });
         }
 
-        // Upstream proxy.
-        let t = self.tr.t("gui-settings-upstream");
-        let h = self.tr.t("gui-settings-upstream-hint");
-        self.setting(ui, &t, &h, |app, ui| {
-            let label = app.tr.t("gui-settings-upstream-label");
-            let mut v = std::mem::take(&mut app.upstream);
-            widgets::field(ui, &label, &mut v, "socks5://127.0.0.1:1080");
-            app.upstream = v;
-            if let Some((tone, msg)) = &app.upstream_msg {
-                ui.add_space(theme::S1);
-                let col = tone.colors().0;
-                widgets::text(ui, msg.clone(), theme::regular(theme::T_CAPTION), col);
-            }
-            ui.add_space(theme::S2);
-            let save = app.tr.t("gui-save");
-            if button_row(ui, vec![Button::new(&save, Kind::Secondary)]) == Some(0) {
-                let raw = app.upstream.trim().to_string();
-                let parsed = if raw.is_empty() {
-                    Ok(None)
+        // Advanced settings, collapsed by default.
+        if self.advanced_toggle(ui, "settings-advanced") {
+            // Interactive Network Log with Block / Unblock controls.
+            let t = self.tr.t("gui-netlog-title");
+            let h = self.tr.t("gui-netlog-hint");
+            self.setting(ui, &t, &h, |app, ui| {
+                use phoecord_core::privacy::{NetworkStatus, global_network_log};
+                let recent = global_network_log().recent(8);
+                if recent.is_empty() {
+                    widgets::caption(ui, app.tr.t("gui-netlog-empty"));
                 } else {
-                    phoecord_proxy::egress::Upstream::parse(&raw).map(|_| Some(raw.clone()))
-                };
-                app.upstream_msg = Some(match parsed {
-                    Ok(v) => match app.save_config(|c| c.upstream = v.clone()) {
-                        Ok(()) => (Tone::Ok, app.tr.t("gui-settings-upstream-saved")),
-                        Err(e) => (Tone::Danger, app.tr.f("gui-pkg-err-io", &[("why", &e)])),
-                    },
-                    Err(_) => (Tone::Danger, app.tr.t("gui-settings-upstream-bad")),
-                });
-            }
-        });
-
-        // Folders.
-        let t = self.tr.t("gui-settings-files");
-        let h = self.tr.t("gui-settings-files-hint");
-        self.setting(ui, &t, &h, |app, ui| {
-            let data = app.backend.mode.paths().data;
-            let cfg = app.store.config.clone();
-            let a = app.tr.t("gui-settings-open-data");
-            let b = app.tr.t("gui-settings-open-config");
-            let hit = button_row(
-                ui,
-                vec![
-                    Button::new(&a, Kind::Secondary).icon(icon::FOLDER_OPEN),
-                    Button::new(&b, Kind::Secondary).icon(icon::FILE_TEXT),
-                ],
-            );
-            let target = match hit {
-                Some(0) => Some(data),
-                Some(1) => cfg.parent().map(|p| p.to_path_buf()),
-                _ => None,
-            };
-            if let Some(p) = target {
-                let _ = std::fs::create_dir_all(&p);
-                if let Err(e) = crate::backend::open_path(&p) {
-                    let t = app.tr.f("gui-pkg-err-io", &[("why", &format!("{e:#}"))]);
-                    app.toast(ui.ctx(), t, Tone::Danger);
+                    let block_lbl = app.tr.t("gui-netlog-block");
+                    for entry in recent {
+                        ui.horizontal(|ui| {
+                            let tag = match entry.status {
+                                NetworkStatus::Allowed => "OK",
+                                NetworkStatus::Blocked => "BLOCKED",
+                            };
+                            widgets::caption(
+                                ui,
+                                format!("[{tag}] {} {} {}", entry.method, entry.host, entry.path),
+                            );
+                            if entry.status == NetworkStatus::Allowed
+                                && Button::new(&block_lbl, Kind::Ghost).show(ui).clicked()
+                            {
+                                let host = entry.host.clone();
+                                global_network_log().block_host(&host);
+                                let _ = app.save_config(|c| {
+                                    if !c
+                                        .privacy
+                                        .blocked_hosts
+                                        .iter()
+                                        .any(|h| h.eq_ignore_ascii_case(&host))
+                                    {
+                                        c.privacy.blocked_hosts.push(host.clone());
+                                    }
+                                });
+                            }
+                        });
+                    }
                 }
-            }
-        });
+                let blocked = app.config.privacy.blocked_hosts.clone();
+                if !blocked.is_empty() {
+                    ui.add_space(theme::S2);
+                    widgets::caption(
+                        ui,
+                        app.tr.f(
+                            "gui-netlog-blocked-list",
+                            &[("count", &blocked.len().to_string())],
+                        ),
+                    );
+                    let unblock_lbl = app.tr.t("gui-netlog-unblock");
+                    for host in blocked {
+                        ui.horizontal(|ui| {
+                            widgets::body(ui, &host);
+                            if Button::new(&unblock_lbl, Kind::Ghost).show(ui).clicked() {
+                                global_network_log().unblock_host(&host);
+                                let _ = app.save_config(|c| {
+                                    c.privacy
+                                        .blocked_hosts
+                                        .retain(|h| !h.eq_ignore_ascii_case(&host));
+                                });
+                            }
+                        });
+                    }
+                }
+            });
+
+            // Motion.
+            let t = self.tr.t("gui-settings-motion");
+            let h = self.tr.t("gui-settings-motion-hint");
+            self.setting(ui, &t, &h, |app, ui| {
+                ui.horizontal(|ui| {
+                    let label = app.tr.t("gui-settings-motion-switch");
+                    if widgets::switch(ui, app.reduce_motion, &label).clicked() {
+                        app.reduce_motion = !app.reduce_motion;
+                        motion::set_reduced(ui.ctx(), app.reduce_motion);
+                    }
+                    ui.add_space(theme::S2);
+                    widgets::body(ui, label);
+                });
+            });
+
+            // Safe mode: after two starts that crashed or froze, one with every plugin off.
+            let t = self.tr.t("phoenix-pc-safe-mode");
+            let h = self.tr.t("phoenix-pc-safe-mode-hint");
+            self.setting(ui, &t, &h, |app, ui| {
+                ui.horizontal(|ui| {
+                    let label = app.tr.t("phoenix-pc-safe-mode");
+                    let on = app.config.phoenix.safe_mode;
+                    if widgets::switch(ui, on, &label).clicked()
+                        && let Err(e) = app.save_config(|c| c.phoenix.safe_mode = !on)
+                    {
+                        let t = app.tr.f("gui-pkg-err-io", &[("why", &e)]);
+                        app.toast(ui.ctx(), t, Tone::Danger);
+                    }
+                    ui.add_space(theme::S2);
+                    widgets::body(ui, label);
+                });
+            });
+
+            // Gate-only (2.4.30): Discord Phoenix with the access gate's bypass and nothing else.
+            let t = self.tr.t("gui-settings-gate-only");
+            let h = self.tr.t("gui-settings-gate-only-hint");
+            self.setting(ui, &t, &h, |app, ui| {
+                use phoecord_proxy::config::GateOnly;
+                let opts = [
+                    (GateOnly::Auto, app.tr.t("gui-settings-gate-only-auto")),
+                    (GateOnly::On, app.tr.t("gui-settings-gate-only-on")),
+                    (GateOnly::Off, app.tr.t("gui-settings-gate-only-off")),
+                ];
+                let cur = app.config.phoenix.gate_only;
+                let idx = opts.iter().position(|(v, _)| *v == cur).unwrap_or(0);
+                let labels: Vec<String> = opts.iter().map(|o| o.1.clone()).collect();
+                if let Some(i) = widgets::tabs(ui, Id::new("gate-only-seg"), &labels, idx, 16.0) {
+                    let v = opts[i].0;
+                    if let Err(e) = app.save_config(|c| c.phoenix.gate_only = v) {
+                        let t = app.tr.f("gui-pkg-err-io", &[("why", &e)]);
+                        app.toast(ui.ctx(), t, Tone::Danger);
+                    }
+                }
+            });
+
+            // PDSTheme's UI sounds in the themes tab (3.1.2).
+            let t = self.tr.t("gui-settings-sounds");
+            let h = self.tr.t("gui-settings-sounds-hint");
+            self.setting(ui, &t, &h, |app, ui| {
+                ui.horizontal(|ui| {
+                    let label = app.tr.t("gui-settings-sounds-switch");
+                    let on = app.sounds.enabled();
+                    if widgets::switch(ui, on, &label).clicked() {
+                        // PDSTheme: the "on" sound after turning them on, the "off" one before
+                        // turning them off.
+                        if on {
+                            app.sounds.play(Sfx::ToggleOff);
+                            app.sounds.set_enabled(false);
+                        } else {
+                            app.sounds.set_enabled(true);
+                            app.sounds.play(Sfx::ToggleOn);
+                        }
+                    }
+                    ui.add_space(theme::S2);
+                    widgets::body(ui, label);
+                });
+            });
+
+            // Upstream proxy.
+            let t = self.tr.t("gui-settings-upstream");
+            let h = self.tr.t("gui-settings-upstream-hint");
+            self.setting(ui, &t, &h, |app, ui| {
+                let label = app.tr.t("gui-settings-upstream-label");
+                let mut v = std::mem::take(&mut app.upstream);
+                widgets::field(ui, &label, &mut v, "socks5://127.0.0.1:1080");
+                app.upstream = v;
+                if let Some((tone, msg)) = &app.upstream_msg {
+                    ui.add_space(theme::S1);
+                    let col = tone.colors().0;
+                    widgets::text(ui, msg.clone(), theme::regular(theme::T_CAPTION), col);
+                }
+                ui.add_space(theme::S2);
+                let save = app.tr.t("gui-save");
+                if button_row(ui, vec![Button::new(&save, Kind::Secondary)]) == Some(0) {
+                    let raw = app.upstream.trim().to_string();
+                    let parsed = if raw.is_empty() {
+                        Ok(None)
+                    } else {
+                        phoecord_proxy::egress::Upstream::parse(&raw).map(|_| Some(raw.clone()))
+                    };
+                    app.upstream_msg = Some(match parsed {
+                        Ok(v) => match app.save_config(|c| c.upstream = v.clone()) {
+                            Ok(()) => (Tone::Ok, app.tr.t("gui-settings-upstream-saved")),
+                            Err(e) => (Tone::Danger, app.tr.f("gui-pkg-err-io", &[("why", &e)])),
+                        },
+                        Err(_) => (Tone::Danger, app.tr.t("gui-settings-upstream-bad")),
+                    });
+                }
+            });
+
+            // Folders.
+            let t = self.tr.t("gui-settings-files");
+            let h = self.tr.t("gui-settings-files-hint");
+            self.setting(ui, &t, &h, |app, ui| {
+                let data = app.backend.mode.paths().data;
+                let cfg = app.store.config.clone();
+                let a = app.tr.t("gui-settings-open-data");
+                let b = app.tr.t("gui-settings-open-config");
+                let hit = button_row(
+                    ui,
+                    vec![
+                        Button::new(&a, Kind::Secondary).icon(icon::FOLDER_OPEN),
+                        Button::new(&b, Kind::Secondary).icon(icon::FILE_TEXT),
+                    ],
+                );
+                let target = match hit {
+                    Some(0) => Some(data),
+                    Some(1) => cfg.parent().map(|p| p.to_path_buf()),
+                    _ => None,
+                };
+                if let Some(p) = target {
+                    let _ = std::fs::create_dir_all(&p);
+                    if let Err(e) = crate::backend::open_path(&p) {
+                        let t = app.tr.f("gui-pkg-err-io", &[("why", &format!("{e:#}"))]);
+                        app.toast(ui.ctx(), t, Tone::Danger);
+                    }
+                }
+            });
+            self.testers_logs(ui);
+            ui.add_space(theme::S4);
+            ui.horizontal_wrapped(|ui| {
+                let label = self.tr.t("gui-tab-bypass");
+                if Button::new(&label, Kind::Secondary).show(ui).clicked() {
+                    self.go(ui.ctx(), crate::app::Tab::Bypass);
+                }
+                if self.android.available {
+                    let label = self.tr.t("gui-tab-android");
+                    if Button::new(&label, Kind::Secondary).show(ui).clicked() {
+                        self.go(ui.ctx(), crate::app::Tab::Android);
+                    }
+                }
+            });
+            ui.add_space(theme::S4);
+        }
         let _ = ctx;
+    }
+
+    pub(crate) fn advanced_toggle(&self, ui: &mut egui::Ui, key: &'static str) -> bool {
+        let id = Id::new(key);
+        let mut open = ui.ctx().data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+        let label = self.tr.t("gui-min-advanced");
+        ui.add_space(theme::S2);
+        let chevron = if open {
+            icon::CARET_DOWN
+        } else {
+            icon::CARET_RIGHT
+        };
+        if Button::new(&label, Kind::Ghost)
+            .icon(chevron)
+            .show(ui)
+            .clicked()
+        {
+            open = !open;
+            ui.ctx().data_mut(|d| d.insert_temp(id, open));
+        }
+        ui.add_space(theme::S2);
+        open
+    }
+
+    pub(crate) fn tor_status(&mut self, ui: &mut egui::Ui) {
+        use phoecord_core::veiltor::{self, TorStatus};
+        let data = self.backend.mode.paths().data;
+        let snapshot = veiltor::read(&data).filter(|s| s.port == self.config.veiltunnel.socks_port);
+        let (text, col) = match snapshot.as_ref().map(|s| &s.status) {
+            Some(TorStatus::Ready) => (self.tr.t("gui-tor-ready"), color::OK),
+            Some(TorStatus::Bootstrapping(p)) => (
+                self.tr
+                    .f("gui-tor-connecting", &[("percent", &p.to_string())]),
+                color::ROSE,
+            ),
+            Some(TorStatus::Starting) => (self.tr.t("gui-tor-starting"), color::ROSE),
+            Some(TorStatus::Error(_)) => (self.tr.t("gui-tor-error"), color::DANGER),
+            Some(TorStatus::Stopped) | None => (self.tr.t("gui-tor-waiting"), color::MUTED),
+        };
+        widgets::text(ui, text, theme::medium(theme::T_BODY), col);
+        if let Some(TorStatus::Error(e)) = snapshot.as_ref().map(|s| &s.status) {
+            widgets::caption(ui, e.as_str());
+        }
+        if veiltor::in_process_active(&data) {
+            widgets::text(
+                ui,
+                self.tr.t("gui-tor-restart"),
+                theme::regular(theme::T_CAPTION),
+                color::WARN,
+            );
+        }
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_secs(1));
     }
 
     /// Change and save `config.toml` (the proxy picks it up live).
