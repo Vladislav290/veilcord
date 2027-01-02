@@ -266,13 +266,23 @@ pub fn patch_one(job: &Job<'_>, way: Way) -> anyhow::Result<()> {
     // Beside its place until it is whole.
     let dir = job.out.parent().filter(|dir| !dir.as_os_str().is_empty());
     let mut file = tempfile::NamedTempFile::new_in(dir.unwrap_or(Path::new(".")))?;
-    let mut to = BufWriter::new(&mut file);
+    let mut to = BufWriter::with_capacity(256 * 1024, &mut file);
+    let mut copy_buf = vec![0u8; 256 * 1024];
     one::merge(&mut apks, job.loader, way, &pair, |part| {
         match part {
             Part::Copy { input, range } => {
                 let from = &mut inputs[input];
                 from.seek(SeekFrom::Start(range.start))?;
-                io::copy(&mut from.take(range.end - range.start), &mut to)?;
+                let mut left = range.end - range.start;
+                while left > 0 {
+                    let want = usize::try_from(left)
+                        .unwrap_or(copy_buf.len())
+                        .min(copy_buf.len());
+                    let n = from.read(&mut copy_buf[..want])?;
+                    ensure!(n > 0, "unexpected EOF while streaming APK entry");
+                    to.write_all(&copy_buf[..n])?;
+                    left -= n as u64;
+                }
             }
             Part::Bytes(bytes) => to.write_all(&bytes)?,
         }

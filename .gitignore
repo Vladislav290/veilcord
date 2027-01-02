@@ -17,3 +17,12 @@ site/dist/
 
 # The patcher and libpcl.so for the page /android (site/scripts/android.mjs)
 site/public/android/
+
+# Android Manager build outputs and staged native binaries
+android-manager/.gradle/
+android-manager/build/
+android-manager/app/build/
+android-manager/local.properties
+android-manager/app/src/main/assets/libpcl.so
+android-manager/app/src/main/assets/libpcl.so.sha256
+android-manager/app/src/main/jniLibs/
