@@ -15,16 +15,15 @@ unsafe fn jstring_to_string(env: *mut JNIEnv, s: jstring) -> Option<String> {
     if funcs.is_null() {
         return None;
     }
-    let get_utf = unsafe { (*funcs).GetStringUTFChars? };
-    let rel_utf = unsafe { (*funcs).ReleaseStringUTFChars? };
-    let chars = unsafe { get_utf(env, s, ptr::null_mut()) };
+    let v = unsafe { &(*funcs).v1_6 };
+    let chars = unsafe { (v.GetStringUTFChars)(env, s, ptr::null_mut()) };
     if chars.is_null() {
         return None;
     }
     let out = unsafe { CStr::from_ptr(chars) }
         .to_string_lossy()
         .into_owned();
-    unsafe { rel_utf(env, s, chars) };
+    unsafe { (v.ReleaseStringUTFChars)(env, s, chars) };
     Some(out)
 }
 
@@ -36,28 +35,19 @@ unsafe fn jstring_array_to_paths(env: *mut JNIEnv, arr: jobjectArray) -> Vec<Pat
     if funcs.is_null() {
         return Vec::new();
     }
-    let Some(get_len) = (unsafe { (*funcs).GetArrayLength }) else {
-        return Vec::new();
-    };
-    let Some(get_elem) = (unsafe { (*funcs).GetObjectArrayElement }) else {
-        return Vec::new();
-    };
-    let delete_ref = unsafe { (*funcs).DeleteLocalRef };
-
-    let len: jsize = unsafe { get_len(env, arr) };
+    let v = unsafe { &(*funcs).v1_6 };
+    let len: jsize = unsafe { (v.GetArrayLength)(env, arr) };
     if len <= 0 {
         return Vec::new();
     }
     let mut out = Vec::with_capacity(len as usize);
     for i in 0..len {
-        let obj = unsafe { get_elem(env, arr, i) };
+        let obj = unsafe { (v.GetObjectArrayElement)(env, arr, i) };
         if !obj.is_null() {
             if let Some(s) = unsafe { jstring_to_string(env, obj as jstring) } {
                 out.push(PathBuf::from(s));
             }
-            if let Some(del) = delete_ref {
-                unsafe { del(env, obj) };
-            }
+            unsafe { (v.DeleteLocalRef)(env, obj) };
         }
     }
     out
@@ -71,14 +61,12 @@ unsafe fn string_to_jstring(env: *mut JNIEnv, text: &str) -> jstring {
     if funcs.is_null() {
         return ptr::null_mut();
     }
-    let Some(new_utf) = (unsafe { (*funcs).NewStringUTF }) else {
-        return ptr::null_mut();
-    };
+    let v = unsafe { &(*funcs).v1_6 };
     let sanitized = text.replace('\0', "");
     let Ok(cstr) = CString::new(sanitized) else {
         return ptr::null_mut();
     };
-    unsafe { new_utf(env, cstr.as_ptr()) }
+    unsafe { (v.NewStringUTF)(env, cstr.as_ptr()) }
 }
 
 fn guard_json(f: impl FnOnce() -> String) -> String {

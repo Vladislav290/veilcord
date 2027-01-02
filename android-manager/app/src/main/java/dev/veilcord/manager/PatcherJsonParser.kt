@@ -66,6 +66,7 @@ object PatcherJsonParser {
             outSha256 = optNullableString(obj, "outSha256"),
             newKey = obj.optBoolean("newKey", false),
             hasVpnDex = obj.optBoolean("hasVpnDex", false),
+            elapsedMs = obj.optLong("elapsedMs", 0L),
             error = optNullableString(obj, "error"),
         )
     }

@@ -503,8 +503,19 @@ private fun StageStatusBanner(s: UiStrings, stage: PatchStage, detail: String?) 
                 },
             )
             if (inProgress) {
+                val progress = when (stage) {
+                    PatchStage.CHECKING_DISCORD -> 0.25f
+                    PatchStage.VERIFYING_LOADER -> 0.50f
+                    PatchStage.PATCHING_AND_SIGNING -> 0.78f
+                    PatchStage.INSTALLING -> 0.95f
+                    else -> 0f
+                }
                 Spacer(Modifier.height(8.dp))
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = VeilAccent)
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = VeilAccent,
+                )
             }
             if (!detail.isNullOrBlank()) {
                 Spacer(Modifier.height(4.dp))

@@ -11,6 +11,7 @@ use std::fmt::Write as _;
 use std::fs::{self, File};
 use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 use anyhow::{Context, bail};
 use phoecord_android_patcher::one::{BESIDE_PACKAGE, Way};
@@ -80,6 +81,7 @@ pub struct PatchDiscordResult {
     pub out_sha256: Option<String>,
     pub new_key: bool,
     pub has_vpn_dex: bool,
+    pub elapsed_ms: u64,
     pub error: Option<String>,
 }
 
@@ -93,9 +95,9 @@ fn hex_lower(bytes: &[u8]) -> String {
 
 fn sha256_file(path: &Path) -> anyhow::Result<(u64, String)> {
     let file = File::open(path).with_context(|| format!("opening {}", path.display()))?;
-    let mut reader = BufReader::with_capacity(64 * 1024, file);
+    let mut reader = BufReader::with_capacity(256 * 1024, file);
     let mut ctx = DigestContext::new(&SHA256);
-    let mut buf = [0u8; 64 * 1024];
+    let mut buf = vec![0u8; 256 * 1024];
     let mut total = 0u64;
     loop {
         let n = reader
@@ -275,6 +277,7 @@ pub fn patch_discord_json(
     out_apk_path: &Path,
 ) -> String {
     let has_vpn_dex = !phoecord_android_patcher::veilcord_vpn_dex().is_empty();
+    let started = Instant::now();
     let res = match patch_discord_inner(apk_paths, loader_path, keystore_path, out_apk_path) {
         Ok((size, sha256, new_key)) => PatchDiscordResult {
             ok: true,
@@ -284,6 +287,7 @@ pub fn patch_discord_json(
             out_sha256: Some(sha256),
             new_key,
             has_vpn_dex,
+            elapsed_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
             error: None,
         },
         Err(err) => PatchDiscordResult {
@@ -294,6 +298,7 @@ pub fn patch_discord_json(
             out_sha256: None,
             new_key: false,
             has_vpn_dex,
+            elapsed_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
             error: Some(format!("{err:#}")),
         },
     };
@@ -394,6 +399,167 @@ mod tests {
         assert_eq!(
             hex,
             "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+        );
+    }
+
+    fn tiny_aarch64_elf(needed: &[&str]) -> Vec<u8> {
+        const EHDR: usize = 64;
+        const PHDR: usize = 56;
+        let phnum = 2u16;
+        let strtab_off = (EHDR + PHDR * phnum as usize) as u64;
+        let mut strtab = vec![0u8];
+        let needed_offsets: Vec<u64> = needed
+            .iter()
+            .map(|name| {
+                let at = strtab.len() as u64;
+                strtab.extend_from_slice(name.as_bytes());
+                strtab.push(0);
+                at
+            })
+            .collect();
+        let dynamic_off = strtab_off + strtab.len() as u64;
+        let mut dynamic = Vec::new();
+        let mut push_dyn = |tag: i64, val: u64| {
+            dynamic.extend_from_slice(&tag.to_le_bytes());
+            dynamic.extend_from_slice(&val.to_le_bytes());
+        };
+        push_dyn(5, strtab_off); // DT_STRTAB
+        for &off in &needed_offsets {
+            push_dyn(1, off); // DT_NEEDED
+        }
+        push_dyn(0, 0); // DT_NULL
+        let total = (dynamic_off + dynamic.len() as u64) as usize;
+
+        let mut out = vec![0u8; total];
+        out[..4].copy_from_slice(b"\x7fELF");
+        out[4] = 2; // ELFCLASS64
+        out[5] = 1; // ELFDATA2LSB
+        out[6] = 1; // EV_CURRENT
+        out[16..18].copy_from_slice(&3u16.to_le_bytes()); // ET_DYN
+        out[18..20].copy_from_slice(&183u16.to_le_bytes()); // EM_AARCH64
+        out[32..40].copy_from_slice(&(EHDR as u64).to_le_bytes());
+        out[54..56].copy_from_slice(&(PHDR as u16).to_le_bytes());
+        out[56..58].copy_from_slice(&phnum.to_le_bytes());
+
+        let mut ph = |base: usize, p_type: u32, offset: u64, vaddr: u64, filesz: u64| {
+            out[base..base + 4].copy_from_slice(&p_type.to_le_bytes());
+            out[base + 8..base + 16].copy_from_slice(&offset.to_le_bytes());
+            out[base + 16..base + 24].copy_from_slice(&vaddr.to_le_bytes());
+            out[base + 32..base + 40].copy_from_slice(&filesz.to_le_bytes());
+        };
+        ph(EHDR, 1, 0, 0, total as u64); // PT_LOAD
+        ph(EHDR + PHDR, 2, dynamic_off, dynamic_off, dynamic.len() as u64); // PT_DYNAMIC
+        out[strtab_off as usize..strtab_off as usize + strtab.len()].copy_from_slice(&strtab);
+        out[dynamic_off as usize..dynamic_off as usize + dynamic.len()].copy_from_slice(&dynamic);
+        out
+    }
+
+    #[test]
+    fn benchmark_patch_sample_discord_apks() {
+        use phoecord_android_patcher::fixtures::{self, Manifest, Signer, Value, node, xml};
+        use std::io::{Cursor, Write as _};
+        use zip::write::SimpleFileOptions;
+        use zip::{CompressionMethod, ZipWriter};
+
+        let dir = tempfile::tempdir().unwrap();
+        let signer = Signer::short();
+
+        let make_zip = |entries: &[(&str, &[u8], bool)]| -> Vec<u8> {
+            let mut w = ZipWriter::new(Cursor::new(Vec::new()));
+            for (name, data, deflate) in entries {
+                let method = if *deflate {
+                    CompressionMethod::Deflated
+                } else {
+                    CompressionMethod::Stored
+                };
+                w.start_file(*name, SimpleFileOptions::default().compression_method(method))
+                    .unwrap();
+                w.write_all(data).unwrap();
+            }
+            w.finish().unwrap().into_inner()
+        };
+
+        let base_xml = xml(&node(
+            "manifest",
+            &[
+                (0, "package", Value::Text("com.discord")),
+                (0x0101_021b, "versionCode", Value::Number(359_024)),
+                (0x0101_021c, "versionName", Value::Text("359.24")),
+            ],
+            vec![node(
+                "application",
+                &[(0x0101_0001, "label", Value::Text("Discord"))],
+                vec![],
+            )],
+        ));
+        let split_manifest = fixtures::manifest(&Manifest {
+            package: "com.discord".into(),
+            split: Some("config.arm64_v8a".into()),
+            version_code: 359_024,
+            version_name: None,
+        });
+
+        // 8 MB libapp.so (stored, 16 KB aligned) + 8 MB compressed assets (~16 MB split APK set).
+        let payload: Vec<u8> = (0u32..(8 * 1024 * 1024))
+            .map(|i| ((i.wrapping_mul(31) ^ (i >> 8)) & 0xFF) as u8)
+            .collect();
+        let mut fake_libapp = tiny_aarch64_elf(&["liblog.so", "libc.so"]);
+        fake_libapp.extend_from_slice(&payload);
+        let fake_loader = tiny_aarch64_elf(&["libc.so"]);
+
+        let base_path = dir.path().join("base.apk");
+        let split_path = dir.path().join("split_config.arm64_v8a.apk");
+        let keystore_path = dir.path().join("android-signing.jks");
+        let out_dir = dir.path().join("out");
+
+        fs::write(
+            &base_path,
+            make_zip(&[
+                ("AndroidManifest.xml", &base_xml, true),
+                ("classes.dex", b"dex\n035\0placeholder", true),
+                ("assets/bundle.bin", &payload, true),
+            ]),
+        )
+        .unwrap();
+        fs::write(
+            &split_path,
+            make_zip(&[
+                ("AndroidManifest.xml", &split_manifest, true),
+                ("lib/arm64-v8a/libapp.so", &fake_libapp, false),
+            ]),
+        )
+        .unwrap();
+        signer.sign(&base_path);
+        signer.sign(&split_path);
+
+        let apks = [base_path, split_path];
+        let job = Job {
+            apks: &apks,
+            loader: &fake_loader,
+            keystore: &keystore_path,
+            out: &out_dir,
+        };
+
+        let first_started = Instant::now();
+        let first = phoecord_android_patcher::patch(&job, |_| {}).unwrap();
+        let first_ms = first_started.elapsed().as_millis();
+        assert!(first.new_key);
+        assert_eq!(first.apks.len(), 2);
+
+        let second_started = Instant::now();
+        let second = phoecord_android_patcher::patch(&job, |_| {}).unwrap();
+        let second_ms = second_started.elapsed().as_millis();
+        assert!(!second.new_key);
+
+        let total_bytes: u64 = second
+            .apks
+            .iter()
+            .map(|p| fs::metadata(p).unwrap().len())
+            .sum();
+        let total_mb = total_bytes as f64 / (1024.0 * 1024.0);
+        println!(
+            "BENCHMARK veilcord-manager patch ({total_mb:.1} MB across {} APKs): first_run(new_key)={first_ms} ms, cached_key={second_ms} ms",
+            second.apks.len()
         );
     }
 }

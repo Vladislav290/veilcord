@@ -83,6 +83,7 @@ object NativePatcher {
                 outSha256 = null,
                 newKey = false,
                 hasVpnDex = false,
+                elapsedMs = 0L,
                 error = "Native patcher library failed to load: ${loadError ?: "unknown"}",
             )
         }

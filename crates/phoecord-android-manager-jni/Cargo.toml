@@ -25,7 +25,9 @@ serde_json.workspace = true
 jni-sys = "0.4"
 
 [dev-dependencies]
+phoecord-android-patcher = { path = "../phoecord-android-patcher", features = ["fixtures"] }
 tempfile = "3"
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [lints]
 workspace = true

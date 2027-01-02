@@ -68,12 +68,14 @@ class PatcherJsonParserTest {
               "outSha256": null,
               "newKey": false,
               "hasVpnDex": true,
+              "elapsedMs": 1420,
               "error": "missing libapp.so"
             }
         """.trimIndent()
         val res = PatcherJsonParser.parsePatchDiscord(raw)
         assertFalse(res.ok)
         assertEquals("missing libapp.so", res.error)
+        assertEquals(1420L, res.elapsedMs)
         assertNull(res.outApkPath)
     }
 }

@@ -38,6 +38,7 @@ data class PatchDiscordResult(
     val outSha256: String?,
     val newKey: Boolean,
     val hasVpnDex: Boolean,
+    val elapsedMs: Long,
     val error: String?,
 )
 

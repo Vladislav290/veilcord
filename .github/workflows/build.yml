@@ -400,6 +400,8 @@ jobs:
           assert b"Java_dev_veilcord_manager_NativePatcher_nativePatchDiscord" in data, "missing JNI export"
           print(f"Verified libveilcord_manager.so: AArch64, 16 KB aligned, {len(data)} bytes")
           PY
+      - name: Benchmark native patcher (release mode)
+        run: cargo test --release --locked -p phoecord-android-manager-jni benchmark_patch_sample_discord_apks -- --nocapture
       - name: Android Manager unit tests
         working-directory: android-manager
         run: gradle testDebugUnitTest --no-daemon

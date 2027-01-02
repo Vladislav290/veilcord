@@ -298,7 +298,8 @@ class ManagerViewModel(application: Application) : AndroidViewModel(application)
                     log("Generated new per-device signing keystore in private storage")
                 }
                 val sizeMb = String.format(Locale.US, "%.1f", result.outSizeBytes / (1024.0 * 1024.0))
-                log("Patched APK ready: $sizeMb MB, SHA-256 ${result.outSha256?.take(16)}..., VPN DEX=${result.hasVpnDex}")
+                val sec = String.format(Locale.US, "%.2f", result.elapsedMs / 1000.0)
+                log("Patched APK ready in ${sec}s (${result.elapsedMs} ms): $sizeMb MB, SHA-256 ${result.outSha256?.take(16)}..., VPN DEX=${result.hasVpnDex}")
 
                 _state.update { it.copy(stage = PatchStage.INSTALLING) }
                 log("Step 4/4: Starting Android PackageInstaller session...")
