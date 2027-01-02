@@ -275,7 +275,9 @@ pub fn patch_one(job: &Job<'_>, way: Way) -> anyhow::Result<()> {
                 from.seek(SeekFrom::Start(range.start))?;
                 let mut left = range.end - range.start;
                 while left > 0 {
-                    let want = usize::try_from(left).unwrap_or(copy_buf.len()).min(copy_buf.len());
+                    let want = usize::try_from(left)
+                        .unwrap_or(copy_buf.len())
+                        .min(copy_buf.len());
                     let n = from.read(&mut copy_buf[..want])?;
                     ensure!(n > 0, "unexpected EOF while streaming APK entry");
                     to.write_all(&copy_buf[..n])?;

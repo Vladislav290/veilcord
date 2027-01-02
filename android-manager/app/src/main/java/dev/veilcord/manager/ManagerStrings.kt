@@ -83,7 +83,7 @@ object ManagerStrings {
         updateVeilcord = "Update Veilcord",
         patchingInProgress = "Patching...",
         permissionNeededTitle = "Allow installing apps",
-        permissionNeededBody = "Enable "Install unknown apps" for Veilcord Manager so Android can install the patched Veilcord APK.",
+        permissionNeededBody = "Enable \"Install unknown apps\" for Veilcord Manager so Android can install the patched Veilcord APK.",
         grantPermission = "Open Settings",
         stageChecking = "Checking Discord compatibility...",
         stageVerifyingLoader = "Verifying libpcl.so SHA-256...",

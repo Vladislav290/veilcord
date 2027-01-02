@@ -448,7 +448,13 @@ mod tests {
             out[base + 32..base + 40].copy_from_slice(&filesz.to_le_bytes());
         };
         ph(EHDR, 1, 0, 0, total as u64); // PT_LOAD
-        ph(EHDR + PHDR, 2, dynamic_off, dynamic_off, dynamic.len() as u64); // PT_DYNAMIC
+        ph(
+            EHDR + PHDR,
+            2,
+            dynamic_off,
+            dynamic_off,
+            dynamic.len() as u64,
+        ); // PT_DYNAMIC
         out[strtab_off as usize..strtab_off as usize + strtab.len()].copy_from_slice(&strtab);
         out[dynamic_off as usize..dynamic_off as usize + dynamic.len()].copy_from_slice(&dynamic);
         out
@@ -472,8 +478,11 @@ mod tests {
                 } else {
                     CompressionMethod::Stored
                 };
-                w.start_file(*name, SimpleFileOptions::default().compression_method(method))
-                    .unwrap();
+                w.start_file(
+                    *name,
+                    SimpleFileOptions::default().compression_method(method),
+                )
+                .unwrap();
                 w.write_all(data).unwrap();
             }
             w.finish().unwrap().into_inner()
