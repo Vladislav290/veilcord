@@ -227,6 +227,7 @@ jobs:
           -p phoecord-android-check
           -p phoecord-android-install
           -p phoecord-loader-android
+          -p phoecord-android-manager-jni
       - name: Locate Android NDK
         shell: bash
         run: |
@@ -320,5 +321,115 @@ jobs:
         with:
           name: veilcord-windows-x64
           path: out/*
+          if-no-files-found: error
+          retention-days: 14
+
+  build-android-manager:
+    name: Build & Test Android Manager APK (arm64-v8a)
+    needs: [build-vpn-dex, build-android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: actions/setup-java@v4
+        with:
+          java-version: "17"
+          distribution: "temurin"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: android-arm64
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: built-vpn-dex
+          path: crates/phoecord-android-patcher/assets
+      - uses: actions/download-artifact@v8
+        with:
+          name: built-android-so
+          path: android-manager/app/src/main/assets
+      - name: Generate bundled libpcl.so.sha256
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd android-manager/app/src/main/assets && sha256sum libpcl.so > libpcl.so.sha256)
+          cat android-manager/app/src/main/assets/libpcl.so.sha256
+      - name: Locate Android NDK
+        shell: bash
+        run: |
+          NDK_PATH="${ANDROID_NDK_ROOT:-${ANDROID_NDK_HOME:-${ANDROID_NDK_LATEST_HOME:-}}}"
+          if [ -z "$NDK_PATH" ] || [ ! -d "$NDK_PATH" ]; then
+            echo "::error::Android NDK not found on runner" >&2
+            exit 1
+          fi
+          echo "ANDROID_NDK_HOME=$NDK_PATH" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$NDK_PATH" >> "$GITHUB_ENV"
+          TOOLCHAIN="$NDK_PATH/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          echo "CC_aarch64_linux_android=$TOOLCHAIN/aarch64-linux-android26-clang" >> "$GITHUB_ENV"
+          echo "AR_aarch64_linux_android=$TOOLCHAIN/llvm-ar" >> "$GITHUB_ENV"
+          echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$TOOLCHAIN/aarch64-linux-android26-clang" >> "$GITHUB_ENV"
+      - name: Build libveilcord_manager.so (aarch64-linux-android, 16 KB aligned)
+        env:
+          RUSTFLAGS: "-D warnings -C link-arg=-Wl,-z,max-page-size=16384"
+        run: cargo build --release --locked --target aarch64-linux-android -p phoecord-android-manager-jni
+      - name: Stage & verify libveilcord_manager.so
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p android-manager/app/src/main/jniLibs/arm64-v8a
+          cp target/aarch64-linux-android/release/libveilcord_manager.so              android-manager/app/src/main/jniLibs/arm64-v8a/libveilcord_manager.so
+          python3 - <<'PY'
+          import struct
+          data = open("android-manager/app/src/main/jniLibs/arm64-v8a/libveilcord_manager.so", "rb").read()
+          assert data[:4] == b"\x7fELF" and data[4] == 2 and data[5] == 1, "not 64-bit LE ELF"
+          kind, machine = struct.unpack_from("<HH", data, 16)
+          assert kind == 3 and machine == 183, f"not AArch64 shared lib: {kind}/{machine}"
+          phoff = struct.unpack_from("<Q", data, 32)[0]
+          phentsize, phnum = struct.unpack_from("<HH", data, 54)
+          loads = [
+              struct.unpack_from("<Q", data, phoff + i * phentsize + 48)[0]
+              for i in range(phnum)
+              if struct.unpack_from("<I", data, phoff + i * phentsize)[0] == 1
+          ]
+          assert loads and all(a == 0x4000 for a in loads), f"not 16 KB aligned: {[hex(a) for a in loads]}"
+          assert b"Java_dev_veilcord_manager_NativePatcher_nativePatchDiscord" in data, "missing JNI export"
+          print(f"Verified libveilcord_manager.so: AArch64, 16 KB aligned, {len(data)} bytes")
+          PY
+      - name: Android Manager unit tests
+        working-directory: android-manager
+        run: gradle testDebugUnitTest --no-daemon
+      - name: Build Veilcord Manager APK (arm64-v8a)
+        working-directory: android-manager
+        run: gradle assembleRelease --no-daemon
+      - name: Package & verify veilcord-manager-arm64-v8a.apk
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out-manager
+          cp android-manager/app/build/outputs/apk/release/app-release.apk              out-manager/veilcord-manager-arm64-v8a.apk
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("out-manager/veilcord-manager-arm64-v8a.apk") as zf:
+              names = set(zf.namelist())
+              for req in (
+                  "lib/arm64-v8a/libveilcord_manager.so",
+                  "assets/libpcl.so",
+                  "assets/libpcl.so.sha256",
+              ):
+                  assert req in names, f"missing {req} in APK"
+              print("Verified APK entries:", sorted(n for n in names if n.startswith(("lib/", "assets/"))))
+          PY
+          (cd out-manager && sha256sum veilcord-manager-arm64-v8a.apk > SHA256SUMS.txt)
+          cat out-manager/SHA256SUMS.txt
+          ls -lh out-manager/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: veilcord-manager-arm64-v8a
+          path: out-manager/*
           if-no-files-found: error
           retention-days: 14

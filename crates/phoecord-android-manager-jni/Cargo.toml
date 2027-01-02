@@ -1,0 +1,31 @@
+[package]
+name = "phoecord-android-manager-jni"
+description = "JNI bridge for Veilcord Manager on Android: wraps phoecord-android-patcher and phoecord-android-check"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[lib]
+name = "veilcord_manager"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+anyhow.workspace = true
+phoecord-android-check = { path = "../phoecord-android-check" }
+phoecord-android-patcher = { path = "../phoecord-android-patcher" }
+ring = "0.17"
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni-sys = "0.4"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

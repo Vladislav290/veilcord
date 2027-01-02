@@ -5372,6 +5372,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "phoecord-android-manager-jni"
+version = "1.6.4"
+dependencies = [
+ "anyhow",
+ "jni-sys 0.4.1",
+ "phoecord-android-check",
+ "phoecord-android-patcher",
+ "ring",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "phoecord-android-patcher"
 version = "1.6.4"
 dependencies = [
